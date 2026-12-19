@@ -5,19 +5,18 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.Jobs;
 using UnityEngine.UI;
-using static UnityEditor.Timeline.TimelinePlaybackControls;
 
 public class LeaderBoardPanel : MonoBehaviour
 {
-    [SerializeField] private float templateHeight = 50f; // Высота строки
-    //[SerializeField] private int leadersCount = 20; // Количество записей
+    [SerializeField] private float templateHeight = 50f; // Г‚Г»Г±Г®ГІГ  Г±ГІГ°Г®ГЄГЁ
+    //[SerializeField] private int leadersCount = 20; // ГЉГ®Г«ГЁГ·ГҐГ±ГІГўГ® Г§Г ГЇГЁГ±ГҐГ©
 
     
-    [SerializeField] private Transform _content; // Родительский объект
-    [SerializeField] private Transform _row; // Дочерний объект
+    [SerializeField] private Transform _content; // ГђГ®Г¤ГЁГІГҐГ«ГјГ±ГЄГЁГ© Г®ГЎГєГҐГЄГІ
+    [SerializeField] private Transform _row; // Г„Г®Г·ГҐГ°Г­ГЁГ© Г®ГЎГєГҐГЄГІ
 
     //private List<HighScoreEntry> _highScoreEntryList;
-    private List<Transform> _highScoreEntryTransformList; // Записи таблицы
+    private List<Transform> _highScoreEntryTransformList; // Г‡Г ГЇГЁГ±ГЁ ГІГ ГЎГ«ГЁГ¶Г»
     private int _countOfChilds;
 
 
@@ -37,7 +36,7 @@ public class LeaderBoardPanel : MonoBehaviour
             string json = JsonUtility.ToJson(emptyField);
             PlayerPrefs.SetString("highScoreTable", json);
             PlayerPrefs.Save();
-            Debug.Log("Запись добавлена");
+            Debug.Log("Г‡Г ГЇГЁГ±Гј Г¤Г®ГЎГ ГўГ«ГҐГ­Г ");
         }
 
         //GetHighscore();
@@ -45,38 +44,38 @@ public class LeaderBoardPanel : MonoBehaviour
 
     public void GetHighscore()
     {
-        // Выгружаем данные
+        // Г‚Г»ГЈГ°ГіГ¦Г ГҐГ¬ Г¤Г Г­Г­Г»ГҐ
         string jsonString = PlayerPrefs.GetString("highScoreTable");
         Highscores highscores = JsonUtility.FromJson<Highscores>(jsonString);
 
-        // Удаляем созданные строки, чтобы не дублировалось
+        // Г“Г¤Г Г«ГїГҐГ¬ Г±Г®Г§Г¤Г Г­Г­Г»ГҐ Г±ГІГ°Г®ГЄГЁ, Г·ГІГ®ГЎГ» Г­ГҐ Г¤ГіГЎГ«ГЁГ°Г®ГўГ Г«Г®Г±Гј
         while (_content.childCount > _countOfChilds)
         {
             Transform child = _content.Find("Row(Clone)");
-            //Debug.Log($"Объект {child.name} удален");
+            //Debug.Log($"ГЋГЎГєГҐГЄГІ {child.name} ГіГ¤Г Г«ГҐГ­");
             DestroyImmediate(child.gameObject);
         }
 
-        // Сортировка
+        // Г‘Г®Г°ГІГЁГ°Г®ГўГЄГ 
         IEnumerable<HighScoreEntry> orderedScoreList;
         orderedScoreList = highscores.highscoreEntryList.OrderByDescending(x => x.score).ThenBy(x => x.time);
 
-        // Заполняем таблицу
+        // Г‡Г ГЇГ®Г«Г­ГїГҐГ¬ ГІГ ГЎГ«ГЁГ¶Гі
         _highScoreEntryTransformList = new List<Transform>();
         foreach (HighScoreEntry highScoreEntry in orderedScoreList)
             CreateHighScoreEntryTransform(highScoreEntry, _content, _highScoreEntryTransformList);
     }
 
-    // Отрисовка и заполнение строки таблицы
+    // ГЋГІГ°ГЁГ±Г®ГўГЄГ  ГЁ Г§Г ГЇГ®Г«Г­ГҐГ­ГЁГҐ Г±ГІГ°Г®ГЄГЁ ГІГ ГЎГ«ГЁГ¶Г»
     private void CreateHighScoreEntryTransform(HighScoreEntry highScore, Transform container, List<Transform> transformList)
     {
-        // Рисуем таблицу
+        // ГђГЁГ±ГіГҐГ¬ ГІГ ГЎГ«ГЁГ¶Гі
         Transform entryTransform = Instantiate(_row, container);
         RectTransform entryRectTransform = entryTransform.GetComponent<RectTransform>();
         entryRectTransform.anchoredPosition = new Vector2(0, -templateHeight * transformList.Count);
         entryTransform.gameObject.SetActive(true);
 
-        // Заполняем поля
+        // Г‡Г ГЇГ®Г«Г­ГїГҐГ¬ ГЇГ®Г«Гї
         string rank = (transformList.Count + 1).ToString();
         entryTransform.Find("posText").GetComponent<TMP_Text>().text = rank;
 
@@ -92,36 +91,36 @@ public class LeaderBoardPanel : MonoBehaviour
         transformList.Add(entryTransform);
     }
 
-    // Добавление рекорда
+    // Г„Г®ГЎГ ГўГ«ГҐГ­ГЁГҐ Г°ГҐГЄГ®Г°Г¤Г 
     public void AddHighscoreEntry(string name, int score, float time)
     {
-        //Создаем объект
+        //Г‘Г®Г§Г¤Г ГҐГ¬ Г®ГЎГєГҐГЄГІ
         HighScoreEntry highscoreEntry = new() { name = name, score = score, time = time };
 
-        // Загружаем сохраненные данные
+        // Г‡Г ГЈГ°ГіГ¦Г ГҐГ¬ Г±Г®ГµГ°Г Г­ГҐГ­Г­Г»ГҐ Г¤Г Г­Г­Г»ГҐ
         string jsonString = PlayerPrefs.GetString("highScoreTable");
         Highscores highscores = JsonUtility.FromJson<Highscores>(jsonString);
 
-        // Добавляем в список
+        // Г„Г®ГЎГ ГўГ«ГїГҐГ¬ Гў Г±ГЇГЁГ±Г®ГЄ
         highscores.highscoreEntryList.Add(highscoreEntry);
 
-        // Сохраняем в PlayerPrefs
+        // Г‘Г®ГµГ°Г Г­ГїГҐГ¬ Гў PlayerPrefs
         string json = JsonUtility.ToJson(highscores);
         PlayerPrefs.SetString("highScoreTable", json);
         PlayerPrefs.Save();
 
         //GetHighscore();
 
-        Debug.Log("Записано " + name + ' ' + score + ' ' +time);
+        Debug.Log("Г‡Г ГЇГЁГ±Г Г­Г® " + name + ' ' + score + ' ' +time);
     }
 
-    // Список рекордов
+    // Г‘ГЇГЁГ±Г®ГЄ Г°ГҐГЄГ®Г°Г¤Г®Гў
     private class Highscores
     {
         public List<HighScoreEntry> highscoreEntryList;
     }
 
-    // Класс для рекорда
+    // ГЉГ«Г Г±Г± Г¤Г«Гї Г°ГҐГЄГ®Г°Г¤Г 
     [System.Serializable]
     private class HighScoreEntry
     {

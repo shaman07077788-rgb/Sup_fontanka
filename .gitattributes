@@ -1,2 +1,4 @@
 *.fbx filter=lfs diff=lfs merge=lfs -text
 Assets/Resources/A16/A16_BankBridge_Unity.fbx -filter -diff -merge -text
+Assets/Resources/A17/A17_ItalianBridge_Unity.fbx -filter -diff -merge -text
+Assets/Resources/C1/C1_HistoricHouse_3x6_Unity.fbx -filter -diff -merge -text

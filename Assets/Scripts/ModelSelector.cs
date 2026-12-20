@@ -13,17 +13,20 @@ public class ModelSelector : MonoBehaviour
         get { return selectedCharacterIndex; }
     }
 
-    private void Start()
+    private void Awake()
     {
-        UpdateCharacterDisplay();
-
-        if (buttons == null) return;
-        for (int i = 0; i < buttons.Length; i++)
+        if (buttons != null)
         {
-            if (buttons[i] == null) continue;
-            int index = i;
-            buttons[i].onClick.AddListener(delegate { SelectCharacter(index); });
+            for (int i = 0; i < buttons.Length; i++)
+            {
+                if (buttons[i] == null) continue;
+                int index = i;
+                PrepareButton(buttons[i]);
+                buttons[i].onClick.AddListener(delegate { SelectCharacter(index); });
+            }
         }
+
+        UpdateCharacterDisplay();
     }
 
     public void SelectCharacter(int index)
@@ -31,6 +34,23 @@ public class ModelSelector : MonoBehaviour
         if (models == null || models.Length == 0) return;
         selectedCharacterIndex = Mathf.Clamp(index, 0, models.Length - 1);
         UpdateCharacterDisplay();
+    }
+
+    private static void PrepareButton(Button button)
+    {
+        button.interactable = true;
+
+        Transform[] children = button.GetComponentsInChildren<Transform>(true);
+        foreach (Transform child in children)
+        {
+            if (child.name == "LockedImage") child.gameObject.SetActive(false);
+        }
+
+        Image[] images = button.GetComponentsInChildren<Image>(true);
+        foreach (Image image in images)
+        {
+            if (image.gameObject != button.gameObject) image.raycastTarget = false;
+        }
     }
 
     private void UpdateCharacterDisplay()
@@ -42,6 +62,18 @@ public class ModelSelector : MonoBehaviour
         {
             if (models[i] != null)
                 models[i].SetActive(i == selectedCharacterIndex);
+        }
+
+        if (buttons == null) return;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null) continue;
+            PrepareButton(buttons[i]);
+            ColorBlock colors = buttons[i].colors;
+            colors.normalColor = i == selectedCharacterIndex
+                ? new Color(0.72f, 1f, 0.94f, 1f)
+                : Color.white;
+            buttons[i].colors = colors;
         }
     }
 }

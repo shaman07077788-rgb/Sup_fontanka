@@ -6,6 +6,12 @@ using UnityEngine.UI;
 public static class SupUiFactory
 {
     private static Font uiFont;
+    private static Sprite buttonThemeSprite;
+
+    public static void SetButtonTheme(Sprite sprite)
+    {
+        if (sprite != null) buttonThemeSprite = sprite;
+    }
 
     public static Font UiFont
     {
@@ -85,8 +91,14 @@ public static class SupUiFactory
         SetRect(item.GetComponent<RectTransform>(), anchorMin, anchorMax, offsetMin, offsetMax);
 
         Image image = item.GetComponent<Image>();
-        image.color = color;
+        image.color = buttonThemeSprite != null ? Color.white : color;
         image.raycastTarget = true;
+        if (buttonThemeSprite != null)
+        {
+            image.sprite = buttonThemeSprite;
+            image.type = Image.Type.Simple;
+            image.preserveAspect = false;
+        }
 
         Button button = item.GetComponent<Button>();
         ColorBlock colors = button.colors;
@@ -97,12 +109,15 @@ public static class SupUiFactory
         button.colors = colors;
         if (onClick != null) button.onClick.AddListener(onClick);
 
-        Text label = CreateLabel(item.transform, "Label", value, 42, Color.white,
+        Color labelColor = buttonThemeSprite != null
+            ? new Color(0.14901961f, 0f, 0.3254902f, 1f)
+            : Color.white;
+        Text label = CreateLabel(item.transform, "Label", value, 50, labelColor,
             TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
-            new Vector2(12f, 8f), new Vector2(-12f, -8f));
+            new Vector2(24f, 8f), new Vector2(-24f, -8f));
         label.resizeTextForBestFit = true;
-        label.resizeTextMinSize = 24;
-        label.resizeTextMaxSize = 46;
+        label.resizeTextMinSize = 32;
+        label.resizeTextMaxSize = 56;
         return button;
     }
 
@@ -114,8 +129,7 @@ public static class SupUiFactory
 
         GameObject fillObject = new GameObject(name, typeof(RectTransform), typeof(Image));
         fillObject.transform.SetParent(background.transform, false);
-        SetRect(fillObject.GetComponent<RectTransform>(), Vector2.zero, Vector2.one,
-            new Vector2(5f, 5f), new Vector2(-5f, -5f));
+        SetRect(fillObject.GetComponent<RectTransform>(), anchorMin, anchorMax, offsetMin, offsetMax);
 
         Image fill = fillObject.GetComponent<Image>();
         fill.color = color;

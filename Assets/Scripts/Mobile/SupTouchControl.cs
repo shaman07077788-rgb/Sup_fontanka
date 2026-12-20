@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 public class SupTouchControl : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
 {
@@ -15,6 +16,8 @@ public class SupTouchControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     private bool touchPressed;
     private bool pressed;
     private RectTransform rectTransform;
+    private Image image;
+    private Color normalColor;
 
     public void Configure(ControlType value)
     {
@@ -24,6 +27,10 @@ public class SupTouchControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     private void Awake()
     {
         rectTransform = GetComponent<RectTransform>();
+        image = GetComponent<Image>();
+        if (image != null) normalColor = image.color;
+        Button button = GetComponent<Button>();
+        if (button != null) button.transition = Selectable.Transition.None;
     }
 
     private void Update()
@@ -81,6 +88,11 @@ public class SupTouchControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
     {
         if (pressed == value) return;
         pressed = value;
+
+        if (image != null)
+            image.color = value
+                ? new Color(normalColor.r * 0.62f, normalColor.g * 0.82f, normalColor.b, normalColor.a)
+                : normalColor;
 
         switch (control)
         {

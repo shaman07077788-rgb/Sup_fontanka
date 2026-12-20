@@ -8,6 +8,9 @@ public class SupPortraitMenu : MonoBehaviour
     private MainMenuControls controls;
     private RectTransform mainMenu;
     private RectTransform characterMenu;
+    private Button forwardButton;
+    private Button reverseButton;
+    private Text directionInfo;
 
     private void Start()
     {
@@ -70,15 +73,19 @@ public class SupPortraitMenu : MonoBehaviour
         {
             if (selector.name == "Hero")
             {
+                selector.SelectCharacter(SupRunState.SelectedHero);
                 CenterPreview(selector.transform as RectTransform);
                 PlaceChoiceButtons(selector, 710f);
             }
             else if (selector.name == "Boards")
             {
+                selector.SelectCharacter(SupRunState.SelectedBoard);
                 CenterPreview(selector.transform as RectTransform);
                 PlaceChoiceButtons(selector, 455f);
             }
         }
+
+        BuildDirectionControls(characterMenu);
 
         // Choice buttons have been moved to the portrait panel; hide their old landscape scroll views.
         ScrollRect[] scrollViews = characterMenu.GetComponentsInChildren<ScrollRect>(true);
@@ -91,6 +98,76 @@ public class SupPortraitMenu : MonoBehaviour
             if (button.name == "Button (hero)" || button.name == "Button (boards)")
                 button.gameObject.SetActive(false);
         }
+    }
+
+    private void BuildDirectionControls(RectTransform panel)
+    {
+        forwardButton = SupUiFactory.CreateButton(panel, "Direction Forward", "ТУДА",
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-450f, 1060f), new Vector2(-20f, 1190f),
+            new Color(0.03f, 0.58f, 0.75f, 0.98f), SelectForward);
+        reverseButton = SupUiFactory.CreateButton(panel, "Direction Reverse", "ОБРАТНО",
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(20f, 1060f), new Vector2(450f, 1190f),
+            new Color(0.03f, 0.58f, 0.75f, 0.98f), SelectReverse);
+        directionInfo = SupUiFactory.CreateLabel(panel, "Direction Records", "", 32,
+            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-500f, 880f), new Vector2(500f, 1040f));
+        RefreshDirectionControls();
+    }
+
+    private void SelectForward()
+    {
+        SupRunState.SelectDirection(SupRouteDirection.Forward);
+        RefreshDirectionControls();
+    }
+
+    private void SelectReverse()
+    {
+        SupRunState.SelectDirection(SupRouteDirection.Reverse);
+        RefreshDirectionControls();
+    }
+
+    private void RefreshDirectionControls()
+    {
+        if (forwardButton == null || reverseButton == null) return;
+
+        bool forward = SupRunState.SelectedDirection == SupRouteDirection.Forward;
+        SetDirectionButtonState(forwardButton, forward, "ТУДА");
+        SetDirectionButtonState(reverseButton, !forward,
+            SupRunState.ReverseUnlocked ? "ОБРАТНО" : "ОБРАТНО (ЗАКРЫТО)");
+        reverseButton.interactable = SupRunState.ReverseUnlocked;
+
+        string forwardRecord = FormatMenuRecord(SupRouteDirection.Forward);
+        string reverseRecord = SupRunState.ReverseUnlocked
+            ? FormatMenuRecord(SupRouteDirection.Reverse)
+            : "Обратно: доплыви туда, чтобы открыть";
+        directionInfo.text = forwardRecord + "\n" + reverseRecord;
+    }
+
+    private static void SetDirectionButtonState(Button button, bool selected, string text)
+    {
+        Image image = button.GetComponent<Image>();
+        if (image != null)
+            image.color = selected
+                ? new Color(0.03f, 0.72f, 0.48f, 0.98f)
+                : new Color(0.03f, 0.58f, 0.75f, 0.98f);
+
+        Text label = button.GetComponentInChildren<Text>();
+        if (label != null) label.text = text;
+    }
+
+    private static string FormatMenuRecord(SupRouteDirection direction)
+    {
+        string code = SupRunState.DirectionCode(direction);
+        return SupRunState.TryGetBest(direction, out float best)
+            ? code + " • рекорд: " + best.ToString("0.00") + " с"
+            : code + " • рекорда пока нет";
+    }
+
+    private void Update()
+    {
+        RefreshDirectionControls();
     }
 
     private static void PreparePanel(RectTransform panel)

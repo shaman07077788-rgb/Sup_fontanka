@@ -54,6 +54,7 @@ public class SupMobileBootstrap : MonoBehaviour
         else if (scene.name == "1stLevel" && FindObjectOfType<SupPortraitGameUI>() == null)
         {
             GameObject portraitSetup = new GameObject("SUP Portrait Setup");
+            portraitSetup.AddComponent<SupRunSession>();
             portraitSetup.AddComponent<SupPortraitCamera>();
             portraitSetup.AddComponent<SupBankBridgePlacement>();
             portraitSetup.AddComponent<SupAdditionalSceneryPlacement>();

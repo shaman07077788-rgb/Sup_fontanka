@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -10,10 +8,13 @@ public class NavAgentBot : MonoBehaviour
 
     void Start()
     {
-        finishPoint = GameObject.FindGameObjectWithTag("FinishPoint").transform;
+        GameObject finishObject = GameObject.FindGameObjectWithTag("FinishPoint");
         _agent = GetComponent<NavMeshAgent>();
-        if (finishPoint != null)
-            _agent.SetDestination(finishPoint.position);
-        Debug.Log($"{gameObject.name} : Точка назначения = {finishPoint.position}");
+        if (finishObject == null || _agent == null || !_agent.enabled || !_agent.isOnNavMesh)
+            return;
+
+        finishPoint = finishObject.transform;
+        _agent.SetDestination(finishPoint.position);
+        Debug.Log($"{gameObject.name} : РўРѕС‡РєР° РЅР°Р·РЅР°С‡РµРЅРёСЏ = {finishPoint.position}");
     }
 }

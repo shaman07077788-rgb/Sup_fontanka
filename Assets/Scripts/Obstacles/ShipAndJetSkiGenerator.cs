@@ -39,19 +39,28 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         if (selectedObject == null) return;
 
         float referenceZ = player != null ? player.position.z : waterLengthStart;
-        float nearZ = Mathf.Max(waterLengthEnd, referenceZ - 220f);
-        float farZ = Mathf.Min(waterLengthStart, referenceZ - 70f);
-        farZ = Mathf.Max(nearZ + 1f, farZ);
+        int directionSign = SupRunSession.Instance != null
+            ? SupRunState.DirectionSign(SupRunSession.Instance.Direction)
+            : -1;
+        float endZ = directionSign < 0
+            ? Mathf.Min(waterLengthStart, waterLengthEnd)
+            : Mathf.Max(waterLengthStart, waterLengthEnd);
+        float remaining = (endZ - referenceZ) * directionSign;
+        if (remaining < 85f) return;
+
+        float farDistance = Mathf.Min(220f, remaining - 10f);
+        float nearZ = referenceZ + directionSign * 70f;
+        float farZ = referenceZ + directionSign * farDistance;
 
         Vector3 randomPosition = new Vector3(
             Random.Range(waterPosX - waterWidth / 2f, waterPosX + waterWidth / 2f),
             transform.position.y,
-            Random.Range(nearZ, farZ));
+            Random.Range(Mathf.Min(nearZ, farZ), Mathf.Max(nearZ, farZ)));
 
         GameObject newShip = Instantiate(selectedObject, randomPosition, Quaternion.identity, transform);
         SupOncomingTraffic traffic = newShip.GetComponent<SupOncomingTraffic>();
         if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
-        traffic.Configure(GetTrafficSpeed(selectedObject.name));
+        traffic.Configure(GetTrafficSpeed(selectedObject.name), directionSign, player);
         ApplyShipColor(newShip);
     }
 

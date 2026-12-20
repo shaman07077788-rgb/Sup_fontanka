@@ -68,6 +68,12 @@ public class EndGame : MonoBehaviour
     public void PlayerDeath()
     {
         if (HasEnded) return;
+        if (SupRunSession.Instance != null)
+        {
+            SupRunSession.Instance.RequestPlayerDeath();
+            return;
+        }
+
         string callFunc = Success ? "GameComplete" : "GameFail";
         Invoke(callFunc, Success ? 3f : delay);
     }

@@ -21,8 +21,20 @@ public class MainMenuControls : MonoBehaviour
 
     public void StartPressed()
     {
-        SceneManager.LoadScene("1stLevel");
+        if (chooseCharacterMenu != null)
+        {
+            ModelSelector[] selectors = chooseCharacterMenu.GetComponentsInChildren<ModelSelector>(false);
+            foreach (ModelSelector selector in selectors)
+            {
+                if (selector.name == "Hero")
+                    SupRunState.SelectedHero = selector.SelectedCharacterIndex;
+                else if (selector.name == "Boards")
+                    SupRunState.SelectedBoard = selector.SelectedCharacterIndex;
+            }
+        }
+
         Time.timeScale = 1f;
+        SceneManager.LoadScene("1stLevel");
     }
 
     public void BackPressed()

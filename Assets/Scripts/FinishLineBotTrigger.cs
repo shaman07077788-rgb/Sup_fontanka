@@ -20,8 +20,6 @@ public class FinishLineBotTrigger : MonoBehaviour
     {
         if (other.CompareTag("Bot"))
         {
-            //Debug.Log("Level Finished!");
-            EndGame.Success = true;
             _counter++;
         }
     }

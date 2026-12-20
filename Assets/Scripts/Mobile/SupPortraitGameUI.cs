@@ -17,6 +17,7 @@ public class SupPortraitGameUI : MonoBehaviour
     private Text resultStats;
     private GameObject pausePanel;
     private GameObject resultPanel;
+    private Button switchDirectionButton;
     private bool paused;
     private bool resultShown;
 
@@ -128,17 +129,21 @@ public class SupPortraitGameUI : MonoBehaviour
         resultPanel = CreateOverlay(root, "Portrait Result");
         resultTitle = SupUiFactory.CreateLabel(resultPanel.transform, "Result Title", "", 66,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-430f, 220f), new Vector2(430f, 390f));
+            new Vector2(-470f, 350f), new Vector2(470f, 500f));
         resultStats = SupUiFactory.CreateLabel(resultPanel.transform, "Result Stats", "", 40,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-430f, 20f), new Vector2(430f, 200f));
+            new Vector2(-470f, 100f), new Vector2(470f, 340f));
+        switchDirectionButton = SupUiFactory.CreateButton(resultPanel.transform, "Switch Direction",
+            "ПЛЫТЬ ОБРАТНО", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, -40f), new Vector2(390f, 100f),
+            new Color(0.03f, 0.58f, 0.75f, 0.98f), SwitchDirection);
         SupUiFactory.CreateButton(resultPanel.transform, "Restart", "ЕЩЁ РАЗ",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-390f, -140f), new Vector2(390f, 0f),
+            new Vector2(-390f, -200f), new Vector2(390f, -60f),
             new Color(0.03f, 0.72f, 0.48f, 0.98f), Restart);
         SupUiFactory.CreateButton(resultPanel.transform, "Menu", "В ГЛАВНОЕ МЕНЮ",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-390f, -290f), new Vector2(390f, -160f),
+            new Vector2(-390f, -350f), new Vector2(390f, -210f),
             new Color(0.08f, 0.16f, 0.23f, 0.98f), ToMenu);
         resultPanel.SetActive(false);
     }
@@ -158,9 +163,14 @@ public class SupPortraitGameUI : MonoBehaviour
         if (stamina != null)
             staminaBar.fillAmount = stamina.MaxSP > 0f ? Mathf.Clamp01(stamina.SP / stamina.MaxSP) : 0f;
         if (gameTime != null)
-            timeLabel.text = "Время: " + Mathf.FloorToInt(gameTime.PlayerTime);
+            timeLabel.text = "Время: " + gameTime.PlayerTime.ToString("0.00");
         if (score != null)
-            scoreLabel.text = "Счёт: " + score.score;
+        {
+            string direction = SupRunSession.Instance != null
+                ? SupRunState.DirectionCode(SupRunSession.Instance.Direction) + " • "
+                : "";
+            scoreLabel.text = direction + "Счёт: " + score.score;
+        }
 
         if (!resultShown && EndGame.HasEnded)
             ShowResult();
@@ -174,21 +184,87 @@ public class SupPortraitGameUI : MonoBehaviour
         resultPanel.SetActive(true);
         SupControlState.Reset();
 
+        SupRunSession session = SupRunSession.Instance;
+        SupRouteDirection direction = session != null ? session.Direction : SupRouteDirection.Forward;
+        float time = session != null
+            ? session.FinalTime
+            : (gameTime != null ? gameTime.PlayerTime : 0f);
+        int points = score != null ? score.score : 0;
+
         resultTitle.text = EndGame.Success ? "ФИНИШ!" : "ЗАПЛЫВ ОКОНЧЕН";
         resultTitle.color = EndGame.Success ? new Color(0.35f, 1f, 0.65f) : new Color(1f, 0.45f, 0.4f);
-        float time = gameTime != null ? gameTime.PlayerTime : 0f;
-        int points = score != null ? score.score : 0;
-        resultStats.text = "Время: " + Mathf.FloorToInt(time) + " с\nСчёт: " + points;
+        switchDirectionButton.gameObject.SetActive(EndGame.Success && session != null);
+
+        if (EndGame.Success && session != null && session.LastResult != null)
+        {
+            SupRunResult result = session.LastResult;
+            if (!result.HasPreviousBest) resultTitle.text = "ПЕРВЫЙ ФИНИШ";
+            else if (result.IsNewBest) resultTitle.text = "НОВЫЙ РЕКОРД";
+
+            string stats = SupRunState.DirectionCode(direction) + " • " +
+                SupRunState.DirectionName(direction) +
+                "\nВремя: " + time.ToString("0.00") + " с";
+
+            if (result.HasPreviousBest)
+            {
+                float difference = time - result.PreviousBest;
+                if (Mathf.Abs(difference) < 0.005f)
+                    stats += "\nРезультат равен прежнему рекорду";
+                else if (difference < 0f)
+                    stats += "\nНа " + Mathf.Abs(difference).ToString("0.00") + " с быстрее";
+                else
+                    stats += "\nНа " + difference.ToString("0.00") + " с медленнее рекорда";
+            }
+            else
+            {
+                stats += "\nПервый результат сохранён";
+            }
+
+            if (result.ReverseUnlockedNow)
+                stats += "\nОткрыт обратный путь";
+
+            stats += "\nСчёт: " + points;
+            resultStats.text = stats;
+        }
+        else
+        {
+            resultStats.text = SupRunState.DirectionCode(direction) + " • " +
+                SupRunState.DirectionName(direction) +
+                "\nВремя: " + time.ToString("0.00") + " с\nСчёт: " + points +
+                "\nРекорды не изменены";
+        }
+
+        Text switchLabel = switchDirectionButton.GetComponentInChildren<Text>();
+        if (switchLabel != null)
+            switchLabel.text = direction == SupRouteDirection.Forward
+                ? "ПЛЫТЬ ОБРАТНО"
+                : "ПЛЫТЬ ТУДА";
     }
 
     private void TogglePause()
     {
         if (resultShown) return;
-        paused = !paused;
+        SetPaused(!paused);
+    }
+
+    private void SetPaused(bool value)
+    {
+        paused = value;
         pausePanel.SetActive(paused);
         Time.timeScale = paused ? 0f : 1f;
         GameSettings.IsPlaying = !paused;
         SupControlState.Reset();
+    }
+
+    private void SwitchDirection()
+    {
+        SupRunSession session = SupRunSession.Instance;
+        if (session == null || !EndGame.Success) return;
+
+        SupRouteDirection next = session.Direction == SupRouteDirection.Forward
+            ? SupRouteDirection.Reverse
+            : SupRouteDirection.Forward;
+        if (SupRunState.SelectDirection(next)) Restart();
     }
 
     private void Restart()
@@ -203,6 +279,18 @@ public class SupPortraitGameUI : MonoBehaviour
         Time.timeScale = 1f;
         SupControlState.Reset();
         SceneManager.LoadScene("Menu");
+    }
+
+    private void OnApplicationPause(bool pauseStatus)
+    {
+        if (pauseStatus && !resultShown && !paused) SetPaused(true);
+        if (pauseStatus) SupControlState.Reset();
+    }
+
+    private void OnApplicationFocus(bool hasFocus)
+    {
+        if (!hasFocus && !resultShown && !paused) SetPaused(true);
+        if (!hasFocus) SupControlState.Reset();
     }
 
     private void OnDestroy()

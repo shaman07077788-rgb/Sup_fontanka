@@ -16,7 +16,12 @@ public class FinishLineTrigger : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
-            //Debug.Log("Level Finished!");
+            if (SupRunSession.Instance != null)
+            {
+                SupRunSession.Instance.RequestPlayerFinish(other);
+                return;
+            }
+
             EndGame.Success = true;
             End?.Invoke();
         }

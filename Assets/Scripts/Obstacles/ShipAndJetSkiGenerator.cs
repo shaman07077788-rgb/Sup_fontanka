@@ -1,25 +1,27 @@
 using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class ShipAndJetSkiGenerator : MonoBehaviour
 {
-    [SerializeField] private GameObject[] shipsAndJetSkis; // Массив префабов кораблей и гидроциклов
+    [SerializeField] private Transform player;
+    [SerializeField] private GameObject[] shipsAndJetSkis;
+    [SerializeField] private float spawnInterval = 5.0f;
+    [SerializeField] private float waterWidth = 30.0f;
+    [SerializeField] private float waterLengthStart = 28.93f;
+    [SerializeField] private float waterLengthEnd = -750.0f;
+    [SerializeField] private float waterPosX = 0.0f;
 
-    [SerializeField] private float spawnInterval = 5.0f;     // Интервал между генерацией
-    [SerializeField] private float waterWidth = 30.0f;         // Примерная ширина реки
-    [SerializeField] private float waterLengthStart = 28.93f;  // Начальная позиция по Z
-    [SerializeField] private float waterLengthEnd = -750.0f;   // Конечная позиция по Z
-    [SerializeField] private float waterPosX = 0.0f;           // Позиция центра реки по X
-    [SerializeField] private int maxTeplohodCount = 3; // Лимит теплоходов
-private int currentTeplohodCount = 0;
-
-    void Start()
+    private void Start()
     {
+        if (player == null)
+        {
+            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+            if (playerObject != null) player = playerObject.transform;
+        }
         StartCoroutine(SpawnShipsAndJetSkis());
     }
 
-    IEnumerator SpawnShipsAndJetSkis()
+    private IEnumerator SpawnShipsAndJetSkis()
     {
         while (true)
         {
@@ -28,114 +30,90 @@ private int currentTeplohodCount = 0;
         }
     }
 
-    void GenerateRandomShipOrJetSki()
+    private void GenerateRandomShipOrJetSki()
     {
-        if (shipsAndJetSkis.Length > 0)
-        {
-            int randomIndex = Random.Range(0, shipsAndJetSkis.Length);
-            GameObject selectedObject = shipsAndJetSkis[randomIndex];
-           
-            bool isTeplohod = selectedObject.name.ToLower().Contains("teplohod");
+        if (shipsAndJetSkis == null || shipsAndJetSkis.Length == 0) return;
 
-             if (isTeplohod && currentTeplohodCount >= maxTeplohodCount)
-             {
-                return; // Пропускаем создание, если достигнут лимит
-             }
+        int randomIndex = Random.Range(0, shipsAndJetSkis.Length);
+        GameObject selectedObject = shipsAndJetSkis[randomIndex];
+        if (selectedObject == null) return;
 
-            Vector3 randomPosition = new Vector3(
-                Random.Range(waterPosX - waterWidth / 2, waterPosX + waterWidth / 2), // X – в пределах реки
-                transform.position.y,                                                  // Y – на уровне воды
-                Random.Range(waterLengthStart, waterLengthEnd)                         // Z – вдоль реки
-            );
+        float referenceZ = player != null ? player.position.z : waterLengthStart;
+        float nearZ = Mathf.Max(waterLengthEnd, referenceZ - 220f);
+        float farZ = Mathf.Min(waterLengthStart, referenceZ - 70f);
+        farZ = Mathf.Max(nearZ + 1f, farZ);
 
-            GameObject newShip = Instantiate(selectedObject, randomPosition, Quaternion.identity, transform);
-            
-            if (isTeplohod)
-            {
-                currentTeplohodCount++;
-            }
-            // Применяем раскраску в зависимости от типа объекта
-            ApplyShipColor(newShip);
-        }
+        Vector3 randomPosition = new Vector3(
+            Random.Range(waterPosX - waterWidth / 2f, waterPosX + waterWidth / 2f),
+            transform.position.y,
+            Random.Range(nearZ, farZ));
+
+        GameObject newShip = Instantiate(selectedObject, randomPosition, Quaternion.identity, transform);
+        SupOncomingTraffic traffic = newShip.GetComponent<SupOncomingTraffic>();
+        if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
+        traffic.Configure(GetTrafficSpeed(selectedObject.name));
+        ApplyShipColor(newShip);
     }
 
-    void ApplyShipColor(GameObject ship)
+    private static float GetTrafficSpeed(string objectName)
     {
-        // Если объект (или его дочерние) содержит "kazanka" или материал "kazanka_top", используем специальную логику
+        string value = objectName.ToLowerInvariant();
+        if (value.Contains("teplohod")) return 3.5f;
+        if (value.Contains("hidr") || value.Contains("jetski")) return 8f;
+        if (value.Contains("motoboat")) return 5.5f;
+        return 4.5f;
+    }
+
+    private static void ApplyShipColor(GameObject ship)
+    {
         if (IsKazankaType(ship))
         {
             ApplyKazankaTopColor(ship);
             return;
         }
-        
-        // Иначе – стандартная логика для остальных кораблей/гидроциклов:
-        // Если меш содержит "corpus" или "yamaha 1", красим их в случайный цвет
+
         Renderer[] renderers = ship.GetComponentsInChildren<Renderer>();
         foreach (Renderer rend in renderers)
         {
-            string meshName = rend.gameObject.name.ToLower();
-            if (meshName.Contains("corpus"))
+            string meshName = rend.gameObject.name.ToLowerInvariant();
+            if (meshName.Contains("corpus") || meshName.Contains("yamaha 1"))
             {
                 rend.material = new Material(rend.material);
                 rend.material.color = GetRandomColor();
             }
-            else if (meshName.Contains("yamaha 1"))
-            {
-                rend.material = new Material(rend.material);
-                rend.material.color = GetRandomColor();
-            }
-            Debug.Log($"[DEBUG] Found mesh: {rend.gameObject.name}", rend.gameObject);
         }
     }
 
-    /// <summary>
-    /// Проверяет, относится ли объект к типу Kazanka (например, если его иерархия или материалы содержат "kazanka")
-    /// </summary>
-    bool IsKazankaType(GameObject obj)
+    private static bool IsKazankaType(GameObject obj)
     {
         Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
         foreach (Renderer rend in renderers)
         {
-            if (rend.material != null)
-            {
-                string matName = rend.material.name.ToLower();
-                string goName = rend.gameObject.name.ToLower();
-                if (matName.Contains("kazanka_top") || goName.Contains("kazanka"))
-                {
-                    return true;
-                }
-            }
+            if (rend.material == null) continue;
+            string matName = rend.material.name.ToLowerInvariant();
+            string goName = rend.gameObject.name.ToLowerInvariant();
+            if (matName.Contains("kazanka_top") || goName.Contains("kazanka")) return true;
         }
         return false;
     }
 
-    /// <summary>
-    /// Применяет единый случайный цвет ко всем частям объекта, которые принадлежат Kazanka_top.
-    /// </summary>
-    void ApplyKazankaTopColor(GameObject ship)
+    private static void ApplyKazankaTopColor(GameObject ship)
     {
-        // Выбираем один случайный цвет для всех частей
         Color uniformColor = GetRandomColor();
-
         Renderer[] renderers = ship.GetComponentsInChildren<Renderer>();
         foreach (Renderer rend in renderers)
         {
-            string rendererName = rend.gameObject.name.ToLower();
-            string materialName = rend.material != null ? rend.material.name.ToLower() : "";
-            // Если имя объекта содержит "kazanka" или материал содержит "kazanka_top", окрашиваем его
+            string rendererName = rend.gameObject.name.ToLowerInvariant();
+            string materialName = rend.material != null ? rend.material.name.ToLowerInvariant() : "";
             if (rendererName.Contains("kazanka") || materialName.Contains("kazanka_top"))
             {
                 rend.material = new Material(rend.material);
                 rend.material.color = uniformColor;
             }
-            Debug.Log($"[DEBUG] Kazanka renderer: {rend.gameObject.name}", rend.gameObject);
         }
     }
 
-    /// <summary>
-    /// Возвращает случайный цвет с заданными диапазонами Hue, Saturation и Value.
-    /// </summary>
-    Color GetRandomColor()
+    private static Color GetRandomColor()
     {
         return Random.ColorHSV(0f, 1f, 0.5f, 1f, 0.7f, 1f);
     }

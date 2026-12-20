@@ -6,10 +6,11 @@ public class PersRBController : MonoBehaviour
     [SerializeField] private float turnSpeed = 0.4f;
     [SerializeField] private float speed = 20f;
     [SerializeField] private float drag = 1f;
-    [SerializeField] private float mobileTurnSpeed = 75f;
-    [SerializeField] private float maxForwardSpeed = 9f;
-    [SerializeField] private float maxSprintSpeed = 13f;
-    [SerializeField] private float sprintForceMultiplier = 1.6f;
+    [SerializeField] private float mobileTurnSpeed = 50f;
+    [SerializeField] private float steeringResponse = 4f;
+    [SerializeField] private float maxForwardSpeed = 8f;
+    [SerializeField] private float maxSprintSpeed = 14f;
+    [SerializeField] private float sprintForceMultiplier = 2f;
 
     private Transform supTransform;
     private Vector3 direction;
@@ -47,11 +48,12 @@ public class PersRBController : MonoBehaviour
         supTransform = transform;
         stamina = GetComponent<Stamina>();
         rb.drag = drag;
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
     }
 
     private void Update()
     {
-        h = SupControlState.Steering;
+        h = Mathf.MoveTowards(h, SupControlState.Steering, steeringResponse * Time.deltaTime);
         v = SupControlState.AutoMove ? 1f : Input.GetAxis("Vertical");
         direction = supTransform.TransformDirection(Vector3.forward);
         isKeyDown = Mathf.Abs(v) > 0.01f || Mathf.Abs(h) > 0.01f;
@@ -61,7 +63,8 @@ public class PersRBController : MonoBehaviour
     {
         if (EndGame.HasEnded) return;
 
-        float rotation = -h * mobileTurnSpeed * Time.fixedDeltaTime;
+        // The original controller used positive yaw for positive horizontal input.
+        float rotation = h * mobileTurnSpeed * Time.fixedDeltaTime;
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, rotation, 0f));
 
         bool sprinting = SupControlState.SprintHeld && stamina != null && stamina.SP > 0f;

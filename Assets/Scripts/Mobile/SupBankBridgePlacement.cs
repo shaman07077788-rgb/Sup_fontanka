@@ -4,6 +4,7 @@ using UnityEngine;
 public class SupBankBridgePlacement : MonoBehaviour
 {
     [SerializeField] private string modelResourcePath = "A16/A16_BankBridge_Unity";
+    [SerializeField] private string textureResourcePath = "A16/A16_BaseColor";
     [SerializeField] private Vector3 placement = new Vector3(-2.5f, 12.5f, -157.6f);
 
     private void Start()
@@ -30,6 +31,7 @@ public class SupBankBridgePlacement : MonoBehaviour
         visual.transform.localPosition = Vector3.zero;
         visual.transform.localRotation = Quaternion.identity;
         visual.transform.localScale = Vector3.one;
+        ApplyBridgeTexture(visual);
 
         AddBox(root, new Vector3(-20.6f, 1.6f, 0f), new Vector3(2.2f, 3.2f, 4.8f));
         AddBox(root, new Vector3(20.6f, 1.6f, 0f), new Vector3(2.2f, 3.2f, 4.8f));
@@ -37,6 +39,31 @@ public class SupBankBridgePlacement : MonoBehaviour
 
         yield return null;
         ClearGeneratedObstacles();
+    }
+
+    private void ApplyBridgeTexture(GameObject visual)
+    {
+        Texture2D texture = Resources.Load<Texture2D>(textureResourcePath);
+        if (texture == null)
+        {
+            Debug.LogWarning("A16 color texture is missing: Assets/Resources/" + textureResourcePath + ".png");
+            return;
+        }
+
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer renderer in renderers)
+        {
+            Material[] materials = renderer.materials;
+            foreach (Material material in materials)
+            {
+                if (material == null) continue;
+                if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+                if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+                if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+                if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+            }
+            renderer.materials = materials;
+        }
     }
 
     private static void AddBox(GameObject root, Vector3 center, Vector3 size)

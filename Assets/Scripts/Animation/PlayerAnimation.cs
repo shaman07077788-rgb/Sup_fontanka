@@ -2,44 +2,36 @@ using UnityEngine;
 
 public class PlayerAnimation : MonoBehaviour
 {
-    //[SerializeField] private GameObject playerModel;
     [SerializeField] private GameObject veslo;
     private Animator animator;
     private ChangeParentVeslo animatorVeslo;
+    private PersRBController controller;
+    private int lastPaddleSide = -1;
 
-    private float h;
-    private float v;
-
-    void Start()
+    private void Start()
     {
         animator = GetComponent<Animator>();
-        animatorVeslo = veslo.GetComponent<ChangeParentVeslo>();
+        controller = GetComponentInParent<PersRBController>();
+        if (veslo != null)
+            animatorVeslo = veslo.GetComponent<ChangeParentVeslo>();
     }
 
-    void Update()
+    private void Update()
     {
-        h = Input.GetAxis("Horizontal");
-        v = Input.GetAxis("Vertical");
+        if (animator == null) return;
+
+        float h = controller != null ? controller.Steering : SupControlState.Steering;
+        float v = controller != null ? controller.ForwardInput : 1f;
 
         animator.SetFloat("verticalMove", v);
         animator.SetFloat("horizontalMove", h);
+        animator.SetBool("isMove", Mathf.Abs(v) > 0.01f || Mathf.Abs(h) > 0.01f);
 
-        if (v != 0 || h !=0)
+        int paddleSide = h < -0.1f ? 1 : 0;
+        if (animatorVeslo != null && paddleSide != lastPaddleSide)
         {
-            animator.SetBool("isMove", true);
-
+            animatorVeslo.ChangeParentObject(paddleSide);
+            lastPaddleSide = paddleSide;
         }
-        else
-        {
-            animator.SetBool("isMove", false);
-        }
-
-
-        if (h > 0.1f)
-            animatorVeslo.ChangeParentObject(0);
-        else if (h < -0.1f)
-            animatorVeslo.ChangeParentObject(1);
-        else animatorVeslo.ChangeParentObject(0);
-
     }
 }

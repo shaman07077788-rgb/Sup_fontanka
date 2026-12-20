@@ -1,12 +1,23 @@
 using UnityEngine;
 
-[RequireComponent (typeof(Rigidbody))]
-[RequireComponent (typeof(Transform))]
+[RequireComponent(typeof(Rigidbody))]
 public class PersRBController : MonoBehaviour
 {
+    [SerializeField] private float turnSpeed = 0.4f;
+    [SerializeField] private float speed = 20f;
+    [SerializeField] private float drag = 1f;
+    [SerializeField] private float mobileTurnSpeed = 75f;
+    [SerializeField] private float maxForwardSpeed = 9f;
+    [SerializeField] private float maxSprintSpeed = 13f;
+    [SerializeField] private float sprintForceMultiplier = 1.6f;
 
-    [SerializeField] private float turnSpeed = 0.1f;
-    [SerializeField] private float speed = 15f;
+    private Transform supTransform;
+    private Vector3 direction;
+    private Rigidbody rb;
+    private Stamina stamina;
+    private bool isKeyDown;
+    private float h;
+    private float v;
 
     public float Speed
     {
@@ -20,49 +31,49 @@ public class PersRBController : MonoBehaviour
         set { isKeyDown = value; }
     }
 
-    [SerializeField] private float drag = 1f;
+    public float Steering
+    {
+        get { return h; }
+    }
 
-    private Transform supTransform;
-    private Vector3 direction;
-    private Quaternion supRotation;    
-    private Rigidbody rb;
-    private bool isKeyDown = false;
-    private float h;
-    private float v;
+    public float ForwardInput
+    {
+        get { return v; }
+    }
 
     private void Start()
     {
-        Time.timeScale = 1f;
-        rb= GetComponent<Rigidbody>();
-        supTransform= rb.GetComponent<Transform>();
+        rb = GetComponent<Rigidbody>();
+        supTransform = transform;
+        stamina = GetComponent<Stamina>();
         rb.drag = drag;
     }
 
     private void Update()
     {
-        h = Input.GetAxis("Horizontal");
-        v = Input.GetAxis("Vertical");
+        h = SupControlState.Steering;
+        v = SupControlState.AutoMove ? 1f : Input.GetAxis("Vertical");
         direction = supTransform.TransformDirection(Vector3.forward);
-        if (v > 0 || h > 0)
-        {
-            isKeyDown = true;
-        }
-        else
-        {
-            isKeyDown = false;
-        }
+        isKeyDown = Mathf.Abs(v) > 0.01f || Mathf.Abs(h) > 0.01f;
     }
 
     private void FixedUpdate()
     {
-        playerMovement();
-        //Debug.Log(rb.velocity + "_____" + v + "____" + direction);
-    }
+        if (EndGame.HasEnded) return;
 
-    private void playerMovement()
-    {
-        supRotation = Quaternion.Euler(Vector3.up * h * turnSpeed);
-        rb.MoveRotation(rb.rotation * supRotation);
-        rb.AddForce(direction*speed*-v, ForceMode.Force);
+        float rotation = -h * mobileTurnSpeed * Time.fixedDeltaTime;
+        rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, rotation, 0f));
+
+        bool sprinting = SupControlState.SprintHeld && stamina != null && stamina.SP > 0f;
+        float force = speed * (sprinting ? sprintForceMultiplier : 1f);
+        rb.AddForce(direction * force * -v, ForceMode.Force);
+
+        Vector3 planarVelocity = Vector3.ProjectOnPlane(rb.velocity, Vector3.up);
+        float maxSpeed = sprinting ? maxSprintSpeed : maxForwardSpeed;
+        if (planarVelocity.magnitude > maxSpeed)
+        {
+            Vector3 limited = planarVelocity.normalized * maxSpeed;
+            rb.velocity = new Vector3(limited.x, rb.velocity.y, limited.z);
+        }
     }
 }

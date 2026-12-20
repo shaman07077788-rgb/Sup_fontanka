@@ -1,0 +1,212 @@
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+public class SupPortraitGameUI : MonoBehaviour
+{
+    private Health health;
+    private Stamina stamina;
+    private Score score;
+    private InGameTime gameTime;
+
+    private Image healthBar;
+    private Image staminaBar;
+    private Text timeLabel;
+    private Text scoreLabel;
+    private Text resultTitle;
+    private Text resultStats;
+    private GameObject pausePanel;
+    private GameObject resultPanel;
+    private bool paused;
+    private bool resultShown;
+
+    private void Start()
+    {
+        Canvas[] oldCanvases = FindObjectsOfType<Canvas>();
+        foreach (Canvas oldCanvas in oldCanvases)
+        {
+            oldCanvas.enabled = false;
+            GraphicRaycaster raycaster = oldCanvas.GetComponent<GraphicRaycaster>();
+            if (raycaster != null) raycaster.enabled = false;
+        }
+
+        GameObject player = GameObject.FindGameObjectWithTag("Player");
+        if (player != null)
+        {
+            health = player.GetComponent<Health>();
+            stamina = player.GetComponent<Stamina>();
+            score = player.GetComponent<Score>();
+        }
+        gameTime = FindObjectOfType<InGameTime>();
+
+        GameSettings.IsPlaying = true;
+        BuildInterface();
+    }
+
+    private void BuildInterface()
+    {
+        Canvas canvas = SupUiFactory.CreateCanvas("SUP Portrait Game Canvas", 200);
+        Transform root = canvas.transform;
+
+        SupUiFactory.CreatePanel(root, "Top Shade", new Color(0.02f, 0.06f, 0.1f, 0.55f),
+            new Vector2(0f, 1f), new Vector2(1f, 1f),
+            new Vector2(20f, -245f), new Vector2(-20f, -20f));
+
+        healthBar = SupUiFactory.CreateBar(root, "HP", new Color(0.95f, 0.2f, 0.24f, 1f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(45f, -105f), new Vector2(470f, -50f));
+        staminaBar = SupUiFactory.CreateBar(root, "SP", new Color(0.15f, 0.9f, 0.55f, 1f),
+            new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(45f, -180f), new Vector2(470f, -125f));
+
+        SupUiFactory.CreateLabel(root, "HP Label", "ЗДОРОВЬЕ", 25, Color.white,
+            TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(50f, -145f), new Vector2(460f, -105f));
+        SupUiFactory.CreateLabel(root, "SP Label", "СИЛЫ", 25, Color.white,
+            TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(50f, -220f), new Vector2(460f, -180f));
+
+        timeLabel = SupUiFactory.CreateLabel(root, "Time", "Время: 0", 40, Color.white,
+            TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-220f, -105f), new Vector2(220f, -35f));
+        scoreLabel = SupUiFactory.CreateLabel(root, "Score", "Счёт: 0", 34, Color.white,
+            TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-220f, -175f), new Vector2(220f, -110f));
+
+        SupUiFactory.CreateButton(root, "Pause", "ПАУЗА",
+            new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-265f, -115f), new Vector2(-45f, -40f),
+            new Color(0.95f, 0.7f, 0.12f, 0.94f), TogglePause);
+
+        CreateTouchButton(root, "Left", "ЛЕВО", SupTouchControl.ControlType.Left,
+            new Vector2(0f, 0f), new Vector2(40f, 70f), new Vector2(300f, 250f),
+            new Color(0.03f, 0.58f, 0.75f, 0.82f));
+        CreateTouchButton(root, "Right", "ПРАВО", SupTouchControl.ControlType.Right,
+            new Vector2(0f, 0f), new Vector2(320f, 70f), new Vector2(580f, 250f),
+            new Color(0.03f, 0.58f, 0.75f, 0.82f));
+        CreateTouchButton(root, "Sprint", "СПРИНТ", SupTouchControl.ControlType.Sprint,
+            new Vector2(1f, 0f), new Vector2(-340f, 70f), new Vector2(-40f, 290f),
+            new Color(0.96f, 0.43f, 0.12f, 0.88f));
+
+        BuildPausePanel(root);
+        BuildResultPanel(root);
+    }
+
+    private static void CreateTouchButton(Transform parent, string name, string text,
+        SupTouchControl.ControlType control, Vector2 anchor, Vector2 offsetMin, Vector2 offsetMax,
+        Color color)
+    {
+        Button button = SupUiFactory.CreateButton(parent, name, text, anchor, anchor,
+            offsetMin, offsetMax, color, null);
+        SupTouchControl touch = button.gameObject.AddComponent<SupTouchControl>();
+        touch.Configure(control);
+    }
+
+    private void BuildPausePanel(Transform root)
+    {
+        pausePanel = CreateOverlay(root, "Portrait Pause");
+        SupUiFactory.CreateLabel(pausePanel.transform, "Pause Title", "ПАУЗА", 72, Color.white,
+            TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-350f, 240f), new Vector2(350f, 380f));
+        SupUiFactory.CreateButton(pausePanel.transform, "Continue", "ПРОДОЛЖИТЬ",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, 50f), new Vector2(390f, 190f),
+            new Color(0.03f, 0.72f, 0.48f, 0.98f), TogglePause);
+        SupUiFactory.CreateButton(pausePanel.transform, "Restart", "НАЧАТЬ ЗАНОВО",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, -100f), new Vector2(390f, 30f),
+            new Color(0.03f, 0.58f, 0.75f, 0.98f), Restart);
+        SupUiFactory.CreateButton(pausePanel.transform, "Menu", "В ГЛАВНОЕ МЕНЮ",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, -250f), new Vector2(390f, -120f),
+            new Color(0.08f, 0.16f, 0.23f, 0.98f), ToMenu);
+        pausePanel.SetActive(false);
+    }
+
+    private void BuildResultPanel(Transform root)
+    {
+        resultPanel = CreateOverlay(root, "Portrait Result");
+        resultTitle = SupUiFactory.CreateLabel(resultPanel.transform, "Result Title", "", 66,
+            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-430f, 220f), new Vector2(430f, 390f));
+        resultStats = SupUiFactory.CreateLabel(resultPanel.transform, "Result Stats", "", 40,
+            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-430f, 20f), new Vector2(430f, 200f));
+        SupUiFactory.CreateButton(resultPanel.transform, "Restart", "ЕЩЁ РАЗ",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, -140f), new Vector2(390f, 0f),
+            new Color(0.03f, 0.72f, 0.48f, 0.98f), Restart);
+        SupUiFactory.CreateButton(resultPanel.transform, "Menu", "В ГЛАВНОЕ МЕНЮ",
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-390f, -290f), new Vector2(390f, -160f),
+            new Color(0.08f, 0.16f, 0.23f, 0.98f), ToMenu);
+        resultPanel.SetActive(false);
+    }
+
+    private static GameObject CreateOverlay(Transform root, string name)
+    {
+        Image overlay = SupUiFactory.CreatePanel(root, name, new Color(0.015f, 0.04f, 0.07f, 0.92f),
+            Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+        overlay.raycastTarget = true;
+        return overlay.gameObject;
+    }
+
+    private void Update()
+    {
+        if (health != null)
+            healthBar.fillAmount = health.MaxHP > 0f ? Mathf.Clamp01(health.HP / health.MaxHP) : 0f;
+        if (stamina != null)
+            staminaBar.fillAmount = stamina.MaxSP > 0f ? Mathf.Clamp01(stamina.SP / stamina.MaxSP) : 0f;
+        if (gameTime != null)
+            timeLabel.text = "Время: " + Mathf.FloorToInt(gameTime.PlayerTime);
+        if (score != null)
+            scoreLabel.text = "Счёт: " + score.score;
+
+        if (!resultShown && EndGame.HasEnded)
+            ShowResult();
+    }
+
+    private void ShowResult()
+    {
+        resultShown = true;
+        paused = false;
+        pausePanel.SetActive(false);
+        resultPanel.SetActive(true);
+        SupControlState.Reset();
+
+        resultTitle.text = EndGame.Success ? "ФИНИШ!" : "ЗАПЛЫВ ОКОНЧЕН";
+        resultTitle.color = EndGame.Success ? new Color(0.35f, 1f, 0.65f) : new Color(1f, 0.45f, 0.4f);
+        float time = gameTime != null ? gameTime.PlayerTime : 0f;
+        int points = score != null ? score.score : 0;
+        resultStats.text = "Время: " + Mathf.FloorToInt(time) + " с\nСчёт: " + points;
+    }
+
+    private void TogglePause()
+    {
+        if (resultShown) return;
+        paused = !paused;
+        pausePanel.SetActive(paused);
+        Time.timeScale = paused ? 0f : 1f;
+        GameSettings.IsPlaying = !paused;
+        SupControlState.Reset();
+    }
+
+    private void Restart()
+    {
+        Time.timeScale = 1f;
+        SupControlState.Reset();
+        SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+    }
+
+    private void ToMenu()
+    {
+        Time.timeScale = 1f;
+        SupControlState.Reset();
+        SceneManager.LoadScene("Menu");
+    }
+
+    private void OnDestroy()
+    {
+        SupControlState.Reset();
+    }
+}

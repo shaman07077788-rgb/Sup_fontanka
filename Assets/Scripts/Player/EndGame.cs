@@ -1,6 +1,3 @@
-using System;
-using System.Collections;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Audio;
@@ -14,61 +11,64 @@ public class EndGame : MonoBehaviour
     [SerializeField] private TMP_Text endText;
     [SerializeField] private TMP_Text endScore;
     [SerializeField] private TMP_Text endTime;
-    [SerializeField] private TMP_Text playerName; 
-    [SerializeField] private float delay = 3.0f;
-    
+    [SerializeField] private TMP_Text playerName;
+    [SerializeField] private float delay = 3f;
 
-    static private bool _success;
-    static public bool Success
+    private static bool _success;
+
+    public static bool HasEnded { get; private set; }
+
+    public static bool Success
     {
-        get => _success;
-        set => _success = value;
+        get { return _success; }
+        set { _success = value; }
     }
 
     private void Start()
     {
-        inGameSoundsAM.SetFloat("InGameSoundsVolume", 0f);
+        HasEnded = false;
+        Success = false;
+        if (inGameSoundsAM != null)
+            inGameSoundsAM.SetFloat("InGameSoundsVolume", 0f);
     }
 
     public void GameFail()
     {
+        if (HasEnded) return;
+        HasEnded = true;
+        Success = false;
         GameSettings.IsPlaying = false;
         StopAudio();
-        failPanel.SetActive(true);
+        if (failPanel != null) failPanel.SetActive(true);
         Time.timeScale = 0f;
     }
 
     public void GameComplete()
     {
+        if (HasEnded) return;
+        HasEnded = true;
+        Success = true;
         GameSettings.IsPlaying = false;
-        endText.text += "\n" + endScore.text + '\n' + endTime.text;
+
+        if (endText != null && endScore != null && endTime != null)
+            endText.text += "\n" + endScore.text + "\n" + endTime.text;
+
         StopAudio();
-        successPanel.SetActive(true);
+        if (successPanel != null) successPanel.SetActive(true);
         Time.timeScale = 0f;
     }
 
     private void StopAudio()
     {
-        inGameAudio.Stop();
-        inGameSoundsAM.SetFloat("InGameSoundsVolume", -80f);
+        if (inGameAudio != null) inGameAudio.Stop();
+        if (inGameSoundsAM != null)
+            inGameSoundsAM.SetFloat("InGameSoundsVolume", -80f);
     }
 
     public void PlayerDeath()
     {
-        Debug.Log("END");
-        string callFunc;
-
-        if (_success)
-        {
-            callFunc = "GameComplete";
-            delay = 3f;
-        }
-        else
-        {
-            callFunc = "GameFail";
-        }
-
-        Invoke(callFunc, delay);
+        if (HasEnded) return;
+        string callFunc = Success ? "GameComplete" : "GameFail";
+        Invoke(callFunc, Success ? 3f : delay);
     }
 }
-

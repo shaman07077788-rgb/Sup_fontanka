@@ -1,90 +1,75 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 
 public class Stamina : MonoBehaviour
 {
-     
     [SerializeField] private GameObject _player;
-    [SerializeField] private float staminaLost;
-    [SerializeField] private float staminaAdd;
-    [SerializeField] private float speedMultiplier = 2.0f; // Коэффициент увеличения скорости
-    //[SerializeField] private float boostDuration = 5.0f;   // Длительность ускорения
-    [SerializeField] private float delay; // время задержки перед восполнением SP
-    //[SerializeField] private float _minSP = 0; // уровень СП при котором активируется задержка
-    [SerializeField] private float _maxSP;
+    [SerializeField] private float staminaLost = 0.4f;
+    [SerializeField] private float staminaAdd = 0.1f;
+    [SerializeField] private float speedMultiplier = 15f;
+    [SerializeField] private float delay = 3f;
+    [SerializeField] private float _maxSP = 100f;
     [SerializeField] private UnityEvent<float> SpChanged;
     [SerializeField] private UnityEvent<float> SpChangedPercent;
-    
+
     private float _currentSP;
-    private float _s;
-    private Rigidbody _rb;
-    private Vector3 _direction;
-    private Transform _supTransform;
+    private float recoveryTimer;
+
+    public float MaxSP
+    {
+        get { return _maxSP; }
+    }
+
+    public bool IsSprinting { get; private set; }
 
     public float SP
     {
-        get => _currentSP;
+        get { return _currentSP; }
         set
         {
-            _currentSP = value > _maxSP ? _maxSP : value;
+            _currentSP = Mathf.Clamp(value, 0f, _maxSP);
             SpChanged?.Invoke(_currentSP);
-            SpChangedPercent?.Invoke(_currentSP / _maxSP);
-            //Debug.Log("Stamina = " + _currentSP);
+            SpChangedPercent?.Invoke(_maxSP > 0f ? _currentSP / _maxSP : 0f);
         }
     }
+
     private void Start()
     {
+        if (_player == null) _player = gameObject;
         Init();
-        _rb = _player.GetComponent<Rigidbody>();
-        _supTransform = _rb.GetComponent<Transform>();
     }
 
-    private void Update()
+    private void FixedUpdate()
     {
-        _direction = _supTransform.TransformDirection(Vector3.forward);
-    }
+        IsSprinting = SupControlState.SprintHeld && SP > 0f && !EndGame.HasEnded;
 
-    void FixedUpdate()
-    {
-        if ((Input.GetKey(KeyCode.UpArrow) || Input.GetKey(KeyCode.W)) && SP > 0)
+        if (IsSprinting)
         {
-            StopAllCoroutines();
-            if (Input.GetButton("Fire3"))
-            {
-                //Debug.Log("Shift нажат");
-                _rb.AddForce(_direction * -speedMultiplier, ForceMode.Force);
-                LoseStamina(staminaLost);
-            }
+            recoveryTimer = 0f;
+            LoseStamina(staminaLost);
         }
         else
         {
-            StartCoroutine(DelayCoroutine(delay));
+            recoveryTimer += Time.fixedDeltaTime;
+            if (recoveryTimer >= delay && SP < _maxSP)
+                AddStamina(staminaAdd);
         }
     }
 
     public void Init()
     {
+        recoveryTimer = 0f;
+        IsSprinting = false;
         SP = _maxSP;
     }
 
     public void LoseStamina(float value)
     {
-        SP -= value;
+        SP -= Mathf.Max(0f, value);
     }
 
     public void AddStamina(float value)
     {
-        SP += value;
-    }
-
-    private IEnumerator DelayCoroutine(float delay)
-    {
-        if (SP < _maxSP)
-        {
-            yield return new WaitForSeconds(delay);
-            AddStamina(staminaAdd);
-        }
+        SP += Mathf.Max(0f, value);
     }
 }

@@ -119,7 +119,7 @@ public class SupPortraitMenu : MonoBehaviour
             image.transform.SetAsFirstSibling();
             image.raycastTarget = false;
             image.preserveAspect = false;
-            image.localScale = Vector3.one;
+            image.transform.localScale = Vector3.one;
 
             RectTransform rect = image.rectTransform;
             rect.anchorMin = new Vector2(0.5f, 0.5f);
@@ -136,11 +136,6 @@ public class SupPortraitMenu : MonoBehaviour
                 fitter.aspectRatio = image.sprite.rect.width / Mathf.Max(1f, image.sprite.rect.height);
             }
         }
-    }
-
-    private static void PlaceTitle(RectTransform panel, object unused)
-    {
-        // Overload retained for source compatibility with earlier menu layout calls.
     }
 
     private static void PlaceTitle(RectTransform panel, string titleName)

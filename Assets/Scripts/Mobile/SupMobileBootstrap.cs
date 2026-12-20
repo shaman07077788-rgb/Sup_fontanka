@@ -55,6 +55,7 @@ public class SupMobileBootstrap : MonoBehaviour
         {
             GameObject portraitSetup = new GameObject("SUP Portrait Setup");
             portraitSetup.AddComponent<SupPortraitCamera>();
+            portraitSetup.AddComponent<SupBankBridgePlacement>();
             portraitSetup.AddComponent<SupPortraitGameUI>();
         }
     }

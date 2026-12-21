@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -5,6 +6,7 @@ public class ModelSelector : MonoBehaviour
 {
     public GameObject[] models;
     public Button[] buttons;
+    public event Action<int> SelectionChanged;
 
     private int selectedCharacterIndex;
 
@@ -34,6 +36,7 @@ public class ModelSelector : MonoBehaviour
         if (models == null || models.Length == 0) return;
         selectedCharacterIndex = Mathf.Clamp(index, 0, models.Length - 1);
         UpdateCharacterDisplay();
+        SelectionChanged?.Invoke(selectedCharacterIndex);
     }
 
     private static void PrepareButton(Button button)
@@ -71,8 +74,9 @@ public class ModelSelector : MonoBehaviour
             PrepareButton(buttons[i]);
             ColorBlock colors = buttons[i].colors;
             colors.normalColor = i == selectedCharacterIndex
-                ? new Color(0.72f, 1f, 0.94f, 1f)
+                ? new Color(0.45f, 1f, 0.7f, 1f)
                 : Color.white;
+            colors.selectedColor = colors.normalColor;
             buttons[i].colors = colors;
         }
     }

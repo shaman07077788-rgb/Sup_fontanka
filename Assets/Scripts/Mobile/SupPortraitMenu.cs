@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -9,16 +11,43 @@ public class SupPortraitMenu : MonoBehaviour
     private const string SoundKey = "SUP.Settings.SoundEnabled.v1";
     private const string QualityKey = "SUP.Settings.Quality.v1";
 
+    private sealed class PreviewTransform
+    {
+        public GameObject model;
+        public Vector3 localPosition;
+        public Vector3 localScale;
+    }
+
     private MainMenuControls controls;
+    private Canvas menuCanvas;
     private RectTransform mainMenu;
     private RectTransform characterMenu;
     private RectTransform settingsMenu;
     private RectTransform aboutMenu;
+    private RectTransform heroPreviewArea;
+    private RectTransform boardPreviewArea;
+    private ModelSelector heroSelector;
+    private ModelSelector boardSelector;
+    private PreviewTransform[] heroBaseTransforms;
+    private PreviewTransform[] boardBaseTransforms;
     private Button forwardButton;
     private Button reverseButton;
     private Button soundButton;
     private Button qualityButton;
     private Text directionInfo;
+    private Image mainBackground;
+    private readonly List<Image> backgrounds = new List<Image>();
+    private readonly Vector3[] worldCorners = new Vector3[4];
+    private bool previewFitPending;
+    private int lastScreenWidth;
+    private int lastScreenHeight;
+
+    private static readonly Color[] BoardColors =
+    {
+        new Color(0.9339623f, 0.14538093f, 0.14538093f, 1f),
+        new Color(0f, 0.7905237f, 0.990566f, 1f),
+        new Color(0.3490566f, 0.3490566f, 0.3490566f, 1f)
+    };
 
     private void Start()
     {
@@ -33,6 +62,7 @@ public class SupPortraitMenu : MonoBehaviour
         if (canvas == null) canvas = controls.GetComponentInParent<Canvas>();
         if (canvas == null) return;
 
+        menuCanvas = canvas;
         canvas.enabled = true;
         GraphicRaycaster raycaster = canvas.GetComponent<GraphicRaycaster>();
         if (raycaster != null) raycaster.enabled = true;
@@ -53,6 +83,7 @@ public class SupPortraitMenu : MonoBehaviour
 
         CaptureButtonTheme();
         ApplySavedSettings();
+        PrepareMainBackground();
 
         if (mainMenu != null) AdaptMainMenu();
         if (characterMenu != null) AdaptCharacterMenu();
@@ -60,9 +91,11 @@ public class SupPortraitMenu : MonoBehaviour
         if (aboutMenu != null) AdaptAboutMenu();
 
         SupUiFactory.EnsureEventSystem();
-        controls.BackPressed();
-        if (settingsMenu != null) settingsMenu.gameObject.SetActive(false);
-        if (aboutMenu != null) aboutMenu.gameObject.SetActive(false);
+        ReturnToMain();
+        Canvas.ForceUpdateCanvases();
+        RefreshBackgrounds();
+        lastScreenWidth = Screen.width;
+        lastScreenHeight = Screen.height;
     }
 
     private void CaptureButtonTheme()
@@ -92,8 +125,10 @@ public class SupPortraitMenu : MonoBehaviour
         PrepareBackground(mainMenu);
         PlaceTitle(mainMenu, "Text (TMP) (Head)");
 
-        NormalizeButton(PlaceButton(mainMenu, "PlayPressed", new Vector2(0f, 590f),
-            new Vector2(780f, 150f)));
+        Button play = PlaceButton(mainMenu, "PlayPressed", new Vector2(0f, 590f),
+            new Vector2(780f, 150f));
+        ReplaceAction(play, OpenCharacter);
+        NormalizeButton(play);
         Button settings = PlaceButton(mainMenu, "PressSettingsButton", new Vector2(0f, 420f),
             new Vector2(780f, 140f));
         ReplaceAction(settings, OpenSettings);
@@ -110,28 +145,50 @@ public class SupPortraitMenu : MonoBehaviour
     {
         PreparePanel(characterMenu);
         PrepareBackground(characterMenu);
-        PlaceTitle(characterMenu, "Text (TMP) (Team)");
 
-        NormalizeButton(PlaceButton(characterMenu, "StartPressed", new Vector2(0f, 250f),
+        RectTransform oldTitle = FindRect(characterMenu, "Text (TMP) (Team)");
+        if (oldTitle != null) oldTitle.gameObject.SetActive(false);
+
+        NormalizeButton(PlaceButton(characterMenu, "StartPressed", new Vector2(0f, 320f),
             new Vector2(800f, 150f)));
-        NormalizeButton(PlaceButton(characterMenu, "BackPressed", new Vector2(0f, 80f),
-            new Vector2(800f, 140f)));
+        Button back = PlaceButton(characterMenu, "BackPressed", new Vector2(0f, 120f),
+            new Vector2(800f, 140f));
+        ReplaceAction(back, ReturnToMain);
+        NormalizeButton(back);
+
+        RectTransform previewArea = CreateArea(characterMenu, "Appearance Preview Area",
+            Vector2.zero, Vector2.one, new Vector2(60f, 1040f), new Vector2(-60f, -370f));
+        heroPreviewArea = CreateArea(previewArea, "Hero Preview Area",
+            new Vector2(0.18f, 0.25f), new Vector2(0.82f, 0.98f), Vector2.zero, Vector2.zero);
+        boardPreviewArea = CreateArea(previewArea, "Board Preview Area",
+            new Vector2(0.15f, 0.02f), new Vector2(0.85f, 0.30f), Vector2.zero, Vector2.zero);
 
         ModelSelector[] selectors = characterMenu.GetComponentsInChildren<ModelSelector>(true);
         foreach (ModelSelector selector in selectors)
         {
-            if (selector.name == "Hero")
-            {
-                selector.SelectCharacter(SupRunState.SelectedHero);
-                ConfigureHeroPreview(selector);
-                PlaceChoiceButtons(selector, 710f);
-            }
-            else if (selector.name == "Boards")
-            {
-                selector.SelectCharacter(SupRunState.SelectedBoard);
-                ConfigureBoardPreview(selector);
-                PlaceChoiceButtons(selector, 455f);
-            }
+            if (selector.name == "Hero") heroSelector = selector;
+            else if (selector.name == "Boards") boardSelector = selector;
+        }
+
+        TMP_Text choiceLabelTemplate = null;
+        if (heroSelector != null)
+        {
+            choiceLabelTemplate = FindChoiceLabelTemplate(heroSelector);
+            heroSelector.SelectionChanged += AppearanceSelectionChanged;
+            heroSelector.SelectCharacter(SupRunState.SelectedHero);
+            ConfigureHeroPreview(heroSelector);
+            heroBaseTransforms = CaptureBaseTransforms(heroSelector);
+            PlaceChoiceButtons(heroSelector, 840f, null, true, choiceLabelTemplate);
+        }
+
+        if (boardSelector != null)
+        {
+            boardSelector.SelectionChanged += AppearanceSelectionChanged;
+            boardSelector.SelectCharacter(SupRunState.SelectedBoard);
+            ConfigureBoardPreview(boardSelector);
+            boardBaseTransforms = CaptureBaseTransforms(boardSelector);
+            PlaceChoiceButtons(boardSelector, 575f,
+                new[] { "КРАСНЫЙ", "СИНИЙ", "ЧЁРНЫЙ" }, false, choiceLabelTemplate);
         }
 
         BuildDirectionControls(characterMenu);
@@ -147,21 +204,27 @@ public class SupPortraitMenu : MonoBehaviour
             if (button.name == "Button (hero)" || button.name == "Button (boards)")
                 button.gameObject.SetActive(false);
         }
+
+        previewFitPending = true;
     }
 
     private void BuildDirectionControls(RectTransform panel)
     {
         forwardButton = SupUiFactory.CreateButton(panel, "Direction Forward", "ТУДА",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-450f, 1480f), new Vector2(-20f, 1610f),
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-510f, -220f), new Vector2(-15f, -70f),
             Color.white, SelectForward);
         reverseButton = SupUiFactory.CreateButton(panel, "Direction Reverse", "ОБРАТНО",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(20f, 1480f), new Vector2(450f, 1610f),
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(15f, -220f), new Vector2(510f, -70f),
             Color.white, SelectReverse);
-        directionInfo = SupUiFactory.CreateLabel(panel, "Direction Records", "", 38,
-            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-500f, 1280f), new Vector2(500f, 1460f));
+        SupUiFactory.CreatePanel(panel, "Direction Records Background",
+            new Color(0.025f, 0.06f, 0.1f, 0.72f),
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-500f, -355f), new Vector2(500f, -235f));
+        directionInfo = SupUiFactory.CreateLabel(panel, "Direction Records", "", 44,
+            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-480f, -350f), new Vector2(480f, -240f));
         RefreshDirectionControls();
     }
 
@@ -233,44 +296,58 @@ public class SupPortraitMenu : MonoBehaviour
     {
         PreparePanel(aboutMenu);
         EnsureBackground(aboutMenu);
-        PlaceTitle(aboutMenu, "Text (TMP) (Team)");
-        HideOriginalControls(aboutMenu, "Text (TMP) (Team)");
+        HideOriginalControls(aboutMenu, "");
 
-        SupUiFactory.CreateLabel(aboutMenu, "Mobile About Text",
-            "SUP НА ФОНТАНКЕ\nDreamBricsTeam • 2024\nСплавляйся, выбирай линию и улучшай своё время.",
-            42, Color.white, TextAnchor.MiddleCenter,
-            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-450f, -60f), new Vector2(450f, 260f));
+        Image content = SupUiFactory.CreatePanel(aboutMenu, "Mobile About Text Background",
+            new Color(0.025f, 0.06f, 0.1f, 0.9f),
+            new Vector2(0.08f, 0.5f), new Vector2(0.92f, 0.5f),
+            new Vector2(0f, -320f), new Vector2(0f, 320f));
+        SupUiFactory.CreateLabel(content.transform, "Mobile About Title", "SUP НА ФОНТАНКЕ",
+            64, Color.white, TextAnchor.MiddleCenter,
+            new Vector2(0.05f, 0.66f), new Vector2(0.95f, 0.94f), Vector2.zero, Vector2.zero);
+        Text body = SupUiFactory.CreateLabel(content.transform, "Mobile About Text",
+            "DreamBricsTeam • 2024\n\nСплавляйся, выбирай линию\nи улучшай своё время.",
+            50, Color.white, TextAnchor.MiddleCenter,
+            new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.64f), Vector2.zero, Vector2.zero);
+        body.lineSpacing = 1.12f;
         SupUiFactory.CreateButton(aboutMenu, "Mobile About Back", "НАЗАД",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(-400f, 140f), new Vector2(400f, 290f), Color.white, ReturnToMain);
     }
 
+    private void OpenCharacter()
+    {
+        if (characterMenu == null) return;
+        ShowOnly(characterMenu);
+        RefreshDirectionControls();
+        previewFitPending = true;
+    }
+
     private void OpenSettings()
     {
         if (settingsMenu == null) return;
-        mainMenu.gameObject.SetActive(false);
-        characterMenu.gameObject.SetActive(false);
-        aboutMenu.gameObject.SetActive(false);
-        settingsMenu.gameObject.SetActive(true);
+        ShowOnly(settingsMenu);
         RefreshSettings();
     }
 
     private void OpenAbout()
     {
         if (aboutMenu == null) return;
-        mainMenu.gameObject.SetActive(false);
-        characterMenu.gameObject.SetActive(false);
-        settingsMenu.gameObject.SetActive(false);
-        aboutMenu.gameObject.SetActive(true);
+        ShowOnly(aboutMenu);
     }
 
     private void ReturnToMain()
     {
-        if (settingsMenu != null) settingsMenu.gameObject.SetActive(false);
-        if (aboutMenu != null) aboutMenu.gameObject.SetActive(false);
-        if (characterMenu != null) characterMenu.gameObject.SetActive(false);
-        if (mainMenu != null) mainMenu.gameObject.SetActive(true);
+        if (mainMenu == null) return;
+        ShowOnly(mainMenu);
+    }
+
+    private void ShowOnly(RectTransform visiblePanel)
+    {
+        if (mainMenu != null) mainMenu.gameObject.SetActive(visiblePanel == mainMenu);
+        if (characterMenu != null) characterMenu.gameObject.SetActive(visiblePanel == characterMenu);
+        if (settingsMenu != null) settingsMenu.gameObject.SetActive(visiblePanel == settingsMenu);
+        if (aboutMenu != null) aboutMenu.gameObject.SetActive(visiblePanel == aboutMenu);
     }
 
     private void ToggleSound()
@@ -301,22 +378,25 @@ public class SupPortraitMenu : MonoBehaviour
         SetButtonText(qualityButton, "КАЧЕСТВО: " + quality.ToUpperInvariant());
     }
 
+    private static RectTransform CreateArea(Transform parent, string name,
+        Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
+    {
+        GameObject area = new GameObject(name, typeof(RectTransform));
+        area.transform.SetParent(parent, false);
+        RectTransform rect = area.GetComponent<RectTransform>();
+        SupUiFactory.SetRect(rect, anchorMin, anchorMax, offsetMin, offsetMax);
+        return rect;
+    }
+
     private static void ConfigureHeroPreview(ModelSelector selector)
     {
-        RectTransform preview = selector.transform as RectTransform;
-        PlacePreviewRoot(preview, new Vector3(0f, 180f, 0f), 1f);
-        if (selector.models == null) return;
-        foreach (GameObject model in selector.models)
-        {
-            if (model != null) model.transform.localScale *= 1.55f;
-        }
+        PlacePreviewRoot(selector.transform as RectTransform, new Vector3(0f, 180f, 0f), 1f);
     }
 
     private static void ConfigureBoardPreview(ModelSelector selector)
     {
-        RectTransform preview = selector.transform as RectTransform;
-        // Preserve the original 141x root scale. The selected board is now at the same depth as the hero.
-        PlacePreviewRoot(preview, new Vector3(-140f, 30f, -15f), 141f);
+        // Keep the established preview depth; final size and position are fitted from renderer bounds.
+        PlacePreviewRoot(selector.transform as RectTransform, new Vector3(-140f, 30f, -15f), 141f);
     }
 
     private static void PlacePreviewRoot(RectTransform preview, Vector3 position, float scale)
@@ -330,18 +410,152 @@ public class SupPortraitMenu : MonoBehaviour
         preview.localScale = Vector3.one * scale;
     }
 
-    private void Update()
+    private static PreviewTransform[] CaptureBaseTransforms(ModelSelector selector)
     {
-        RefreshDirectionControls();
+        int count = selector.models != null ? selector.models.Length : 0;
+        PreviewTransform[] result = new PreviewTransform[count];
+        for (int i = 0; i < count; i++)
+        {
+            GameObject model = selector.models[i];
+            if (model == null) continue;
+            result[i] = new PreviewTransform
+            {
+                model = model,
+                localPosition = model.transform.localPosition,
+                localScale = model.transform.localScale
+            };
+        }
+        return result;
+    }
+
+    private void AppearanceSelectionChanged(int index)
+    {
+        previewFitPending = true;
+    }
+
+    private void LateUpdate()
+    {
+        if (lastScreenWidth != Screen.width || lastScreenHeight != Screen.height)
+        {
+            lastScreenWidth = Screen.width;
+            lastScreenHeight = Screen.height;
+            Canvas.ForceUpdateCanvases();
+            RefreshBackgrounds();
+            previewFitPending = true;
+        }
+
+        if (!previewFitPending || characterMenu == null || !characterMenu.gameObject.activeInHierarchy)
+            return;
+
+        Canvas.ForceUpdateCanvases();
+        FitAppearancePreview();
+        previewFitPending = false;
+    }
+
+    private void FitAppearancePreview()
+    {
+        FitModel(heroSelector, heroBaseTransforms, heroPreviewArea);
+        FitModel(boardSelector, boardBaseTransforms, boardPreviewArea);
+    }
+
+    private void FitModel(ModelSelector selector, PreviewTransform[] baseTransforms,
+        RectTransform targetArea)
+    {
+        if (selector == null || selector.models == null || baseTransforms == null ||
+            targetArea == null || menuCanvas == null) return;
+
+        int index = selector.SelectedCharacterIndex;
+        if (index < 0 || index >= selector.models.Length || index >= baseTransforms.Length) return;
+        PreviewTransform baseline = baseTransforms[index];
+        if (baseline == null || baseline.model == null || !baseline.model.activeInHierarchy) return;
+
+        Camera camera = menuCanvas.worldCamera != null ? menuCanvas.worldCamera : Camera.main;
+        if (camera == null) return;
+
+        Transform modelTransform = baseline.model.transform;
+        modelTransform.localPosition = baseline.localPosition;
+        modelTransform.localScale = baseline.localScale;
+
+        if (!TryGetBounds(baseline.model, out Bounds bounds)) return;
+        Rect targetRect = GetScreenRect(targetArea, camera);
+        if (targetRect.width <= 0f || targetRect.height <= 0f) return;
+
+        Vector2 projectedSize = GetProjectedSize(bounds, camera);
+        if (projectedSize.x <= 0.001f || projectedSize.y <= 0.001f) return;
+        float factor = Mathf.Min(targetRect.width * 0.92f / projectedSize.x,
+            targetRect.height * 0.92f / projectedSize.y);
+        if (float.IsNaN(factor) || float.IsInfinity(factor) || factor <= 0f) return;
+
+        modelTransform.localScale = baseline.localScale * factor;
+        if (!TryGetBounds(baseline.model, out bounds)) return;
+
+        Vector3 currentScreenCenter = camera.WorldToScreenPoint(bounds.center);
+        Vector3 targetScreenCenter = new Vector3(targetRect.center.x, targetRect.center.y,
+            currentScreenCenter.z);
+        Vector3 targetWorldCenter = camera.ScreenToWorldPoint(targetScreenCenter);
+        modelTransform.position += targetWorldCenter - bounds.center;
+    }
+
+    private static bool TryGetBounds(GameObject model, out Bounds bounds)
+    {
+        bounds = new Bounds();
+        bool initialized = false;
+        Renderer[] renderers = model.GetComponentsInChildren<Renderer>(false);
+        foreach (Renderer renderer in renderers)
+        {
+            if (renderer == null || !renderer.enabled || renderer is ParticleSystemRenderer) continue;
+            if (!initialized)
+            {
+                bounds = renderer.bounds;
+                initialized = true;
+            }
+            else bounds.Encapsulate(renderer.bounds);
+        }
+        return initialized;
+    }
+
+    private Vector2 GetProjectedSize(Bounds bounds, Camera camera)
+    {
+        Vector3 min = new Vector3(float.MaxValue, float.MaxValue, 0f);
+        Vector3 max = new Vector3(float.MinValue, float.MinValue, 0f);
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int y = -1; y <= 1; y += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    Vector3 corner = bounds.center + Vector3.Scale(bounds.extents,
+                        new Vector3(x, y, z));
+                    Vector3 screen = camera.WorldToScreenPoint(corner);
+                    min = Vector3.Min(min, screen);
+                    max = Vector3.Max(max, screen);
+                }
+            }
+        }
+        return new Vector2(max.x - min.x, max.y - min.y);
+    }
+
+    private Rect GetScreenRect(RectTransform rectTransform, Camera camera)
+    {
+        rectTransform.GetWorldCorners(worldCorners);
+        Vector3 bottomLeft = camera.WorldToScreenPoint(worldCorners[0]);
+        Vector3 topRight = camera.WorldToScreenPoint(worldCorners[2]);
+        return Rect.MinMaxRect(bottomLeft.x, bottomLeft.y, topRight.x, topRight.y);
+    }
+
+    private void OnDestroy()
+    {
+        if (heroSelector != null) heroSelector.SelectionChanged -= AppearanceSelectionChanged;
+        if (boardSelector != null) boardSelector.SelectionChanged -= AppearanceSelectionChanged;
     }
 
     private static void PreparePanel(RectTransform panel)
     {
-        panel.anchorMin = new Vector2(0.5f, 0.5f);
-        panel.anchorMax = new Vector2(0.5f, 0.5f);
+        panel.anchorMin = Vector2.zero;
+        panel.anchorMax = Vector2.one;
         panel.pivot = new Vector2(0.5f, 0.5f);
-        panel.anchoredPosition = Vector2.zero;
-        panel.sizeDelta = PortraitSize;
+        panel.offsetMin = Vector2.zero;
+        panel.offsetMax = Vector2.zero;
         panel.localScale = Vector3.one;
 
         Animator animator = panel.GetComponent<Animator>();
@@ -350,33 +564,77 @@ public class SupPortraitMenu : MonoBehaviour
         if (layout != null) layout.enabled = false;
     }
 
-    private static void PrepareBackground(RectTransform panel)
+    private void PrepareMainBackground()
+    {
+        if (mainMenu == null || mainMenu.parent == null || menuCanvas == null) return;
+        Transform root = mainMenu.parent;
+        Animator rootAnimator = root.GetComponent<Animator>();
+        if (rootAnimator != null) rootAnimator.enabled = false;
+        for (int i = 0; i < root.childCount; i++)
+        {
+            Transform child = root.GetChild(i);
+            if (!child.name.StartsWith("Panel (Background)")) continue;
+            Image image = child.GetComponent<Image>();
+            if (image == null) continue;
+            mainBackground = image;
+            image.transform.SetParent(menuCanvas.transform, false);
+            image.transform.SetAsFirstSibling();
+            RegisterBackground(image);
+            return;
+        }
+    }
+
+    private void PrepareBackground(RectTransform panel)
     {
         Image[] images = panel.GetComponentsInChildren<Image>(true);
         foreach (Image image in images)
         {
             if (!image.name.StartsWith("Panel (Background)")) continue;
-
             image.transform.SetParent(panel, false);
             image.transform.SetAsFirstSibling();
+            RegisterBackground(image);
+        }
+    }
+
+    private void RegisterBackground(Image image)
+    {
+        if (image != null && !backgrounds.Contains(image)) backgrounds.Add(image);
+    }
+
+    private void RefreshBackgrounds()
+    {
+        foreach (Image image in backgrounds)
+        {
+            if (image == null) continue;
             image.raycastTarget = false;
             image.preserveAspect = false;
             image.transform.localScale = Vector3.one;
 
-            RectTransform rect = image.rectTransform;
-            rect.anchorMin = new Vector2(0.5f, 0.5f);
-            rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = Vector2.zero;
-            rect.sizeDelta = PortraitSize;
+            AspectRatioFitter oldFitter = image.GetComponent<AspectRatioFitter>();
+            if (oldFitter != null) oldFitter.enabled = false;
 
+            RectTransform rect = image.rectTransform;
+            RectTransform parentRect = rect.parent as RectTransform;
+            if (parentRect == null && menuCanvas != null)
+                parentRect = menuCanvas.transform as RectTransform;
+            Vector2 parentSize = parentRect != null ? parentRect.rect.size : PortraitSize;
+            if (parentSize.x <= 0f || parentSize.y <= 0f) continue;
+
+            Vector2 size = parentSize;
             if (image.sprite != null)
             {
-                AspectRatioFitter fitter = image.GetComponent<AspectRatioFitter>();
-                if (fitter == null) fitter = image.gameObject.AddComponent<AspectRatioFitter>();
-                fitter.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
-                fitter.aspectRatio = image.sprite.rect.width / Mathf.Max(1f, image.sprite.rect.height);
+                float imageAspect = image.sprite.rect.width / Mathf.Max(1f, image.sprite.rect.height);
+                float parentAspect = parentSize.x / parentSize.y;
+                if (imageAspect > parentAspect) size.x = parentSize.y * imageAspect;
+                else size.y = parentSize.x / imageAspect;
             }
+
+            // Right alignment: excess width is cropped from the left, never from the right edge.
+            rect.anchorMin = new Vector2(1f, 0.5f);
+            rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.pivot = new Vector2(1f, 0.5f);
+            rect.anchoredPosition = Vector2.zero;
+            rect.sizeDelta = size;
         }
     }
 
@@ -384,6 +642,7 @@ public class SupPortraitMenu : MonoBehaviour
     {
         if (FindBackground(panel) != null) return;
         Image source = FindBackground(mainMenu);
+        if (source == null) source = mainBackground;
         if (source == null) return;
         Image copy = Instantiate(source, panel);
         copy.name = "Panel (Background) (Mobile)";
@@ -488,7 +747,20 @@ public class SupPortraitMenu : MonoBehaviour
         rect.localScale = Vector3.one;
     }
 
-    private static void PlaceChoiceButtons(ModelSelector selector, float y)
+    private static TMP_Text FindChoiceLabelTemplate(ModelSelector selector)
+    {
+        if (selector.buttons == null) return null;
+        foreach (Button button in selector.buttons)
+        {
+            if (button == null) continue;
+            TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+            if (label != null) return label;
+        }
+        return null;
+    }
+
+    private static void PlaceChoiceButtons(ModelSelector selector, float y, string[] labels,
+        bool showArtwork, TMP_Text labelTemplate)
     {
         if (selector.buttons == null) return;
         RectTransform panel = selector.transform.parent as RectTransform;
@@ -509,8 +781,64 @@ public class SupPortraitMenu : MonoBehaviour
             rect.localScale = Vector3.one;
             button.interactable = true;
             button.gameObject.SetActive(true);
+            ConfigureChoiceArtwork(button, i, showArtwork);
+            if (labels != null && i < labels.Length)
+                EnsureChoiceLabel(button, labels[i], labelTemplate);
             NormalizeChoiceButton(button);
         }
+    }
+
+    private static void ConfigureChoiceArtwork(Button button, int index, bool showArtwork)
+    {
+        Image rootImage = button.GetComponent<Image>();
+        Image[] images = button.GetComponentsInChildren<Image>(true);
+        foreach (Image image in images)
+        {
+            if (image.gameObject == button.gameObject || image.name == "LockedImage") continue;
+            image.gameObject.SetActive(true);
+            image.raycastTarget = false;
+            image.transform.localScale = Vector3.one;
+            image.transform.localRotation = Quaternion.identity;
+
+            RectTransform rect = image.rectTransform;
+            if (showArtwork)
+            {
+                image.color = Color.white;
+                image.preserveAspect = true;
+                SupUiFactory.SetRect(rect, new Vector2(0.08f, 0.30f),
+                    new Vector2(0.92f, 0.96f), Vector2.zero, Vector2.zero);
+            }
+            else
+            {
+                image.sprite = rootImage != null ? rootImage.sprite : null;
+                image.type = Image.Type.Simple;
+                image.preserveAspect = false;
+                image.color = BoardColors[Mathf.Clamp(index, 0, BoardColors.Length - 1)];
+                SupUiFactory.SetRect(rect, new Vector2(0.22f, 0.42f),
+                    new Vector2(0.78f, 0.74f), Vector2.zero, Vector2.zero);
+            }
+        }
+    }
+
+    private static void EnsureChoiceLabel(Button button, string value, TMP_Text template)
+    {
+        TMP_Text label = button.GetComponentInChildren<TMP_Text>(true);
+        if (label == null && template != null)
+        {
+            label = Instantiate(template, button.transform);
+            label.name = "Choice Label";
+        }
+        if (label != null)
+        {
+            label.gameObject.SetActive(true);
+            label.text = value;
+            return;
+        }
+
+        SupUiFactory.CreateLabel(button.transform, "Choice Label", value, 38,
+            new Color(0.14901961f, 0f, 0.3254902f, 1f), TextAnchor.MiddleCenter,
+            new Vector2(0f, 0f), new Vector2(1f, 0f),
+            new Vector2(8f, 8f), new Vector2(-8f, 58f));
     }
 
     private static void NormalizeChoiceButton(Button button)
@@ -519,13 +847,15 @@ public class SupPortraitMenu : MonoBehaviour
         TMP_Text[] tmpLabels = button.GetComponentsInChildren<TMP_Text>(true);
         foreach (TMP_Text label in tmpLabels)
         {
-            label.fontSize = 34f;
+            label.fontSize = 38f;
+            label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
             PlaceChoiceLabel(label.rectTransform);
         }
         Text[] labels = button.GetComponentsInChildren<Text>(true);
         foreach (Text label in labels)
         {
-            label.fontSize = 34;
+            label.fontSize = 38;
+            label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
             PlaceChoiceLabel(label.rectTransform);
         }
     }

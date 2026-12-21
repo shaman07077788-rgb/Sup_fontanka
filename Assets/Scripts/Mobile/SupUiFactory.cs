@@ -129,7 +129,8 @@ public static class SupUiFactory
 
         GameObject fillObject = new GameObject(name, typeof(RectTransform), typeof(Image));
         fillObject.transform.SetParent(background.transform, false);
-        SetRect(fillObject.GetComponent<RectTransform>(), anchorMin, anchorMax, offsetMin, offsetMax);
+        SetRect(fillObject.GetComponent<RectTransform>(), Vector2.zero, Vector2.one,
+            new Vector2(5f, 5f), new Vector2(-5f, -5f));
 
         Image fill = fillObject.GetComponent<Image>();
         fill.color = color;

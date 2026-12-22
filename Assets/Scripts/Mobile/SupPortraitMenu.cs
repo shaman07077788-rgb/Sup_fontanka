@@ -10,11 +10,13 @@ public class SupPortraitMenu : MonoBehaviour
     private static readonly Vector2 PortraitSize = new Vector2(1080f, 1920f);
     private const string SoundKey = "SUP.Settings.SoundEnabled.v1";
     private const string QualityKey = "SUP.Settings.Quality.v1";
+    private const int BoardPageSize = 6;
 
     private sealed class PreviewTransform
     {
         public GameObject model;
         public Vector3 localPosition;
+        public Quaternion localRotation;
         public Vector3 localScale;
     }
 
@@ -34,20 +36,17 @@ public class SupPortraitMenu : MonoBehaviour
     private Button reverseButton;
     private Button soundButton;
     private Button qualityButton;
+    private Button boardPreviousButton;
+    private Button boardNextButton;
+    private Text boardPageInfo;
     private Text directionInfo;
     private Image mainBackground;
     private readonly List<Image> backgrounds = new List<Image>();
     private readonly Vector3[] worldCorners = new Vector3[4];
     private bool previewFitPending;
+    private int boardPage;
     private int lastScreenWidth;
     private int lastScreenHeight;
-
-    private static readonly Color[] BoardColors =
-    {
-        new Color(0.9339623f, 0.14538093f, 0.14538093f, 1f),
-        new Color(0f, 0.7905237f, 0.990566f, 1f),
-        new Color(0.3490566f, 0.3490566f, 0.3490566f, 1f)
-    };
 
     private void Start()
     {
@@ -86,9 +85,9 @@ public class SupPortraitMenu : MonoBehaviour
         PrepareMainBackground();
 
         if (mainMenu != null) AdaptMainMenu();
-        if (characterMenu != null) AdaptCharacterMenu();
         if (settingsMenu != null) AdaptSettingsMenu();
         if (aboutMenu != null) AdaptAboutMenu();
+        if (characterMenu != null) AdaptCharacterMenu();
 
         SupUiFactory.EnsureEventSystem();
         ReturnToMain();
@@ -149,19 +148,19 @@ public class SupPortraitMenu : MonoBehaviour
         RectTransform oldTitle = FindRect(characterMenu, "Text (TMP) (Team)");
         if (oldTitle != null) oldTitle.gameObject.SetActive(false);
 
-        NormalizeButton(PlaceButton(characterMenu, "StartPressed", new Vector2(0f, 320f),
-            new Vector2(800f, 150f)));
-        Button back = PlaceButton(characterMenu, "BackPressed", new Vector2(0f, 120f),
-            new Vector2(800f, 140f));
+        NormalizeButton(PlaceButton(characterMenu, "StartPressed", new Vector2(0f, 240f),
+            new Vector2(800f, 130f)));
+        Button back = PlaceButton(characterMenu, "BackPressed", new Vector2(0f, 70f),
+            new Vector2(800f, 110f));
         ReplaceAction(back, ReturnToMain);
         NormalizeButton(back);
 
         RectTransform previewArea = CreateArea(characterMenu, "Appearance Preview Area",
-            Vector2.zero, Vector2.one, new Vector2(60f, 1040f), new Vector2(-60f, -370f));
+            Vector2.zero, Vector2.one, new Vector2(40f, 900f), new Vector2(-40f, -370f));
         heroPreviewArea = CreateArea(previewArea, "Hero Preview Area",
-            new Vector2(0.18f, 0.25f), new Vector2(0.82f, 0.98f), Vector2.zero, Vector2.zero);
+            new Vector2(0.02f, 0.03f), new Vector2(0.67f, 0.98f), Vector2.zero, Vector2.zero);
         boardPreviewArea = CreateArea(previewArea, "Board Preview Area",
-            new Vector2(0.15f, 0.02f), new Vector2(0.85f, 0.30f), Vector2.zero, Vector2.zero);
+            new Vector2(0.64f, 0.08f), new Vector2(0.98f, 0.94f), Vector2.zero, Vector2.zero);
 
         ModelSelector[] selectors = characterMenu.GetComponentsInChildren<ModelSelector>(true);
         foreach (ModelSelector selector in selectors)
@@ -178,17 +177,19 @@ public class SupPortraitMenu : MonoBehaviour
             heroSelector.SelectCharacter(SupRunState.SelectedHero);
             ConfigureHeroPreview(heroSelector);
             heroBaseTransforms = CaptureBaseTransforms(heroSelector);
-            PlaceChoiceButtons(heroSelector, 840f, null, true, choiceLabelTemplate);
+            PlaceChoiceButtons(heroSelector, 810f, null, true, choiceLabelTemplate);
         }
 
         if (boardSelector != null)
         {
-            boardSelector.SelectionChanged += AppearanceSelectionChanged;
+            ExpandBoardChoices(boardSelector);
+            boardSelector.SelectionChanged += BoardSelectionChanged;
             boardSelector.SelectCharacter(SupRunState.SelectedBoard);
             ConfigureBoardPreview(boardSelector);
             boardBaseTransforms = CaptureBaseTransforms(boardSelector);
-            PlaceChoiceButtons(boardSelector, 575f,
-                new[] { "КРАСНЫЙ", "СИНИЙ", "ЧЁРНЫЙ" }, false, choiceLabelTemplate);
+            PlaceChoiceButtons(boardSelector, 605f, null, false, choiceLabelTemplate, true);
+            BuildBoardPaging(characterMenu);
+            UpdateBoardChoicePage();
         }
 
         BuildDirectionControls(characterMenu);
@@ -226,6 +227,63 @@ public class SupPortraitMenu : MonoBehaviour
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(-480f, -350f), new Vector2(480f, -240f));
         RefreshDirectionControls();
+    }
+
+    private void BuildBoardPaging(RectTransform panel)
+    {
+        boardPreviousButton = SupUiFactory.CreateButton(panel, "Board Colors Previous", "‹",
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-520f, 440f), new Vector2(-430f, 580f),
+            Color.white, delegate { ChangeBoardPage(-1); });
+        boardNextButton = SupUiFactory.CreateButton(panel, "Board Colors Next", "›",
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(430f, 440f), new Vector2(520f, 580f),
+            Color.white, delegate { ChangeBoardPage(1); });
+
+        SupUiFactory.CreatePanel(panel, "Board Page Info Background",
+            new Color(0.025f, 0.06f, 0.1f, 0.82f),
+            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-350f, 686f), new Vector2(350f, 731f));
+        boardPageInfo = SupUiFactory.CreateLabel(panel, "Board Page Info", "", 28,
+            Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
+            new Vector2(-340f, 688f), new Vector2(340f, 729f));
+    }
+
+    private void ChangeBoardPage(int delta)
+    {
+        boardPage += delta;
+        UpdateBoardChoicePage();
+    }
+
+    private void BoardSelectionChanged(int index)
+    {
+        boardPage = index / BoardPageSize;
+        previewFitPending = true;
+        UpdateBoardChoicePage();
+    }
+
+    private void UpdateBoardChoicePage()
+    {
+        if (boardSelector == null || boardSelector.buttons == null) return;
+
+        int pageCount = (SupRunState.BoardCount + BoardPageSize - 1) / BoardPageSize;
+        boardPage = Mathf.Clamp(boardPage, 0, pageCount - 1);
+        int first = boardPage * BoardPageSize;
+        int last = Mathf.Min(first + BoardPageSize, SupRunState.BoardCount);
+
+        for (int i = 0; i < boardSelector.buttons.Length; i++)
+        {
+            Button button = boardSelector.buttons[i];
+            if (button != null) button.gameObject.SetActive(i >= first && i < last);
+        }
+
+        if (boardPreviousButton != null) boardPreviousButton.interactable = boardPage > 0;
+        if (boardNextButton != null) boardNextButton.interactable = boardPage < pageCount - 1;
+        if (boardPageInfo != null)
+        {
+            boardPageInfo.text = (first + 1) + "–" + last + " / " + SupRunState.BoardCount
+                + " • ВЫБРАН: " + SupRunState.BoardName(boardSelector.SelectedCharacterIndex);
+        }
     }
 
     private void SelectForward()
@@ -275,17 +333,20 @@ public class SupPortraitMenu : MonoBehaviour
 
     private void AdaptSettingsMenu()
     {
-        PreparePanel(settingsMenu);
-        EnsureBackground(settingsMenu);
-        PlaceTitle(settingsMenu, "Text (TMP) (Settings)");
-        HideOriginalControls(settingsMenu, "Text (TMP) (Settings)");
+        settingsMenu = CreateCleanPanel(settingsMenu, "Panel (Settings) (Mobile)");
+        CreateHeading(settingsMenu, "НАСТРОЙКИ");
+
+        SupUiFactory.CreatePanel(settingsMenu, "Mobile Settings Controls Background",
+            new Color(0.025f, 0.06f, 0.1f, 0.82f),
+            new Vector2(0.08f, 0.5f), new Vector2(0.92f, 0.5f),
+            new Vector2(0f, -250f), new Vector2(0f, 290f));
 
         soundButton = SupUiFactory.CreateButton(settingsMenu, "Mobile Sound", "",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-400f, 590f), new Vector2(400f, 750f), Color.white, ToggleSound);
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-400f, 40f), new Vector2(400f, 200f), Color.white, ToggleSound);
         qualityButton = SupUiFactory.CreateButton(settingsMenu, "Mobile Quality", "",
-            new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-400f, 390f), new Vector2(400f, 550f), Color.white, CycleQuality);
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
+            new Vector2(-400f, -160f), new Vector2(400f, 0f), Color.white, CycleQuality);
         SupUiFactory.CreateButton(settingsMenu, "Mobile Settings Back", "НАЗАД",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(-400f, 140f), new Vector2(400f, 290f), Color.white, ReturnToMain);
@@ -294,22 +355,28 @@ public class SupPortraitMenu : MonoBehaviour
 
     private void AdaptAboutMenu()
     {
-        PreparePanel(aboutMenu);
-        EnsureBackground(aboutMenu);
-        HideOriginalControls(aboutMenu, "");
+        aboutMenu = CreateCleanPanel(aboutMenu, "Panel (About) (Mobile)");
+        CreateHeading(aboutMenu, "ОБ ИГРЕ");
 
         Image content = SupUiFactory.CreatePanel(aboutMenu, "Mobile About Text Background",
-            new Color(0.025f, 0.06f, 0.1f, 0.9f),
-            new Vector2(0.08f, 0.5f), new Vector2(0.92f, 0.5f),
-            new Vector2(0f, -320f), new Vector2(0f, 320f));
+            new Color(0.025f, 0.06f, 0.1f, 0.92f),
+            new Vector2(0.07f, 0.5f), new Vector2(0.93f, 0.5f),
+            new Vector2(0f, -390f), new Vector2(0f, 430f));
         SupUiFactory.CreateLabel(content.transform, "Mobile About Title", "SUP НА ФОНТАНКЕ",
-            64, Color.white, TextAnchor.MiddleCenter,
-            new Vector2(0.05f, 0.66f), new Vector2(0.95f, 0.94f), Vector2.zero, Vector2.zero);
+            60, Color.white, TextAnchor.MiddleCenter,
+            new Vector2(0.05f, 0.82f), new Vector2(0.95f, 0.96f), Vector2.zero, Vector2.zero);
         Text body = SupUiFactory.CreateLabel(content.transform, "Mobile About Text",
-            "DreamBricsTeam • 2024\n\nСплавляйся, выбирай линию\nи улучшай своё время.",
-            50, Color.white, TextAnchor.MiddleCenter,
-            new Vector2(0.06f, 0.08f), new Vector2(0.94f, 0.64f), Vector2.zero, Vector2.zero);
-        body.lineSpacing = 1.12f;
+            "Мы — молодая команда DreamBricsTeam.\n\n" +
+            "Создаём игру о сплаве на сапах\nпо рекам и каналам Санкт-Петербурга.\n\n" +
+            "Выбирай линию, проходи маршруты\nи улучшай своё время.",
+            42, Color.white, TextAnchor.MiddleCenter,
+            new Vector2(0.05f, 0.30f), new Vector2(0.95f, 0.79f), Vector2.zero, Vector2.zero);
+        body.lineSpacing = 1.1f;
+        Text contact = SupUiFactory.CreateLabel(content.transform, "Mobile About Contact",
+            "Связаться с нами:\nrates-13@inbox.ru",
+            44, new Color(0.65f, 0.95f, 1f, 1f), TextAnchor.MiddleCenter,
+            new Vector2(0.05f, 0.08f), new Vector2(0.95f, 0.26f), Vector2.zero, Vector2.zero);
+        contact.lineSpacing = 1.1f;
         SupUiFactory.CreateButton(aboutMenu, "Mobile About Back", "НАЗАД",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
             new Vector2(-400f, 140f), new Vector2(400f, 290f), Color.white, ReturnToMain);
@@ -378,6 +445,34 @@ public class SupPortraitMenu : MonoBehaviour
         SetButtonText(qualityButton, "КАЧЕСТВО: " + quality.ToUpperInvariant());
     }
 
+    private RectTransform CreateCleanPanel(RectTransform originalPanel, string name)
+    {
+        if (originalPanel != null) originalPanel.gameObject.SetActive(false);
+
+        GameObject page = new GameObject(name, typeof(RectTransform), typeof(Image));
+        page.layer = menuCanvas.gameObject.layer;
+        page.transform.SetParent(menuCanvas.transform, false);
+        RectTransform rect = page.GetComponent<RectTransform>();
+        PreparePanel(rect);
+
+        Image inputBlocker = page.GetComponent<Image>();
+        inputBlocker.color = Color.clear;
+        inputBlocker.raycastTarget = true;
+        EnsureBackground(rect);
+        return rect;
+    }
+
+    private static void CreateHeading(RectTransform panel, string value)
+    {
+        SupUiFactory.CreatePanel(panel, "Mobile Heading Background",
+            new Color(0.025f, 0.06f, 0.1f, 0.82f),
+            new Vector2(0.08f, 1f), new Vector2(0.92f, 1f),
+            new Vector2(0f, -250f), new Vector2(0f, -90f));
+        SupUiFactory.CreateLabel(panel, "Mobile Heading", value, 62, Color.white,
+            TextAnchor.MiddleCenter, new Vector2(0.1f, 1f), new Vector2(0.9f, 1f),
+            new Vector2(0f, -240f), new Vector2(0f, -100f));
+    }
+
     private static RectTransform CreateArea(Transform parent, string name,
         Vector2 anchorMin, Vector2 anchorMax, Vector2 offsetMin, Vector2 offsetMax)
     {
@@ -395,8 +490,40 @@ public class SupPortraitMenu : MonoBehaviour
 
     private static void ConfigureBoardPreview(ModelSelector selector)
     {
-        // Keep the established preview depth; final size and position are fitted from renderer bounds.
+        // Keep the established preview scale; fitting below places the board at a safe depth.
         PlacePreviewRoot(selector.transform as RectTransform, new Vector3(-140f, 30f, -15f), 141f);
+        if (selector.models == null) return;
+        foreach (GameObject model in selector.models)
+        {
+            if (model == null) continue;
+            model.transform.localRotation = Quaternion.Euler(0f, 0f, -16f)
+                * model.transform.localRotation;
+        }
+    }
+
+    private static void ExpandBoardChoices(ModelSelector selector)
+    {
+        if (selector.models == null || selector.buttons == null ||
+            selector.models.Length == 0 || selector.buttons.Length == 0) return;
+
+        while (selector.models.Length < SupRunState.BoardCount)
+        {
+            int index = selector.models.Length;
+            GameObject sourceModel = selector.models[0];
+            Button sourceButton = selector.buttons[index % selector.buttons.Length];
+            if (sourceModel == null || sourceButton == null) break;
+
+            GameObject model = Instantiate(sourceModel, selector.transform, false);
+            model.name = "sup2_2_choice_" + index;
+            model.SetActive(false);
+
+            Button button = Instantiate(sourceButton, sourceButton.transform.parent, false);
+            button.name = "Board Choice " + index;
+            selector.AddChoice(model, button);
+        }
+
+        for (int i = 0; i < selector.models.Length && i < SupRunState.BoardCount; i++)
+            SupRunState.RecolorBoard(selector.models[i], i);
     }
 
     private static void PlacePreviewRoot(RectTransform preview, Vector3 position, float scale)
@@ -422,6 +549,7 @@ public class SupPortraitMenu : MonoBehaviour
             {
                 model = model,
                 localPosition = model.transform.localPosition,
+                localRotation = model.transform.localRotation,
                 localScale = model.transform.localScale
             };
         }
@@ -474,25 +602,30 @@ public class SupPortraitMenu : MonoBehaviour
 
         Transform modelTransform = baseline.model.transform;
         modelTransform.localPosition = baseline.localPosition;
+        modelTransform.localRotation = baseline.localRotation;
         modelTransform.localScale = baseline.localScale;
 
         if (!TryGetBounds(baseline.model, out Bounds bounds)) return;
         Rect targetRect = GetScreenRect(targetArea, camera);
         if (targetRect.width <= 0f || targetRect.height <= 0f) return;
 
+        // Keep both previews in front of the Screen Space - Camera canvas at a known depth.
+        float previewDepth = menuCanvas.renderMode == RenderMode.ScreenSpaceCamera
+            ? Mathf.Max(camera.nearClipPlane + 5f, menuCanvas.planeDistance * 0.45f)
+            : camera.WorldToScreenPoint(bounds.center).z;
+        Vector3 targetWorldCenter = camera.ScreenToWorldPoint(new Vector3(
+            targetRect.center.x, targetRect.center.y, previewDepth));
+        modelTransform.position += targetWorldCenter - bounds.center;
+        if (!TryGetBounds(baseline.model, out bounds)) return;
+
         Vector2 projectedSize = GetProjectedSize(bounds, camera);
         if (projectedSize.x <= 0.001f || projectedSize.y <= 0.001f) return;
-        float factor = Mathf.Min(targetRect.width * 0.92f / projectedSize.x,
-            targetRect.height * 0.92f / projectedSize.y);
+        float factor = Mathf.Min(targetRect.width * 0.96f / projectedSize.x,
+            targetRect.height * 0.96f / projectedSize.y);
         if (float.IsNaN(factor) || float.IsInfinity(factor) || factor <= 0f) return;
 
         modelTransform.localScale = baseline.localScale * factor;
         if (!TryGetBounds(baseline.model, out bounds)) return;
-
-        Vector3 currentScreenCenter = camera.WorldToScreenPoint(bounds.center);
-        Vector3 targetScreenCenter = new Vector3(targetRect.center.x, targetRect.center.y,
-            currentScreenCenter.z);
-        Vector3 targetWorldCenter = camera.ScreenToWorldPoint(targetScreenCenter);
         modelTransform.position += targetWorldCenter - bounds.center;
     }
 
@@ -546,7 +679,7 @@ public class SupPortraitMenu : MonoBehaviour
     private void OnDestroy()
     {
         if (heroSelector != null) heroSelector.SelectionChanged -= AppearanceSelectionChanged;
-        if (boardSelector != null) boardSelector.SelectionChanged -= AppearanceSelectionChanged;
+        if (boardSelector != null) boardSelector.SelectionChanged -= BoardSelectionChanged;
     }
 
     private static void PreparePanel(RectTransform panel)
@@ -640,12 +773,15 @@ public class SupPortraitMenu : MonoBehaviour
 
     private void EnsureBackground(RectTransform panel)
     {
-        if (FindBackground(panel) != null) return;
-        Image source = FindBackground(mainMenu);
-        if (source == null) source = mainBackground;
-        if (source == null) return;
-        Image copy = Instantiate(source, panel);
-        copy.name = "Panel (Background) (Mobile)";
+        if (FindBackground(panel) == null)
+        {
+            Image source = FindBackground(mainMenu);
+            if (source == null) source = mainBackground;
+            if (source == null) return;
+            Image copy = Instantiate(source, panel);
+            copy.name = "Panel (Background) (Mobile)";
+            copy.gameObject.SetActive(true);
+        }
         PrepareBackground(panel);
     }
 
@@ -760,7 +896,7 @@ public class SupPortraitMenu : MonoBehaviour
     }
 
     private static void PlaceChoiceButtons(ModelSelector selector, float y, string[] labels,
-        bool showArtwork, TMP_Text labelTemplate)
+        bool showArtwork, TMP_Text labelTemplate, bool twoRows = false)
     {
         if (selector.buttons == null) return;
         RectTransform panel = selector.transform.parent as RectTransform;
@@ -771,20 +907,25 @@ public class SupPortraitMenu : MonoBehaviour
             Button button = selector.buttons[i];
             if (button == null) continue;
 
+            int column = twoRows ? i % 3 : i;
+            int row = twoRows ? i / 3 : 0;
             RectTransform rect = button.transform as RectTransform;
             rect.SetParent(panel, false);
             rect.anchorMin = new Vector2(0.5f, 0f);
             rect.anchorMax = new Vector2(0.5f, 0f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.anchoredPosition = new Vector2((i - 1) * 310f, y);
-            rect.sizeDelta = new Vector2(280f, 220f);
+            float columnSpacing = twoRows ? 280f : 310f;
+            rect.anchoredPosition = new Vector2((column - 1) * columnSpacing, y - row * 190f);
+            rect.sizeDelta = twoRows ? new Vector2(250f, 150f) : new Vector2(280f, 150f);
             rect.localScale = Vector3.one;
             button.interactable = true;
             button.gameObject.SetActive(true);
             ConfigureChoiceArtwork(button, i, showArtwork);
-            if (labels != null && i < labels.Length)
-                EnsureChoiceLabel(button, labels[i], labelTemplate);
-            NormalizeChoiceButton(button);
+            string label = labels != null && i < labels.Length
+                ? labels[i]
+                : (!showArtwork ? SupRunState.BoardName(i) : null);
+            if (label != null) EnsureChoiceLabel(button, label, labelTemplate);
+            NormalizeChoiceButton(button, twoRows);
         }
     }
 
@@ -813,7 +954,7 @@ public class SupPortraitMenu : MonoBehaviour
                 image.sprite = rootImage != null ? rootImage.sprite : null;
                 image.type = Image.Type.Simple;
                 image.preserveAspect = false;
-                image.color = BoardColors[Mathf.Clamp(index, 0, BoardColors.Length - 1)];
+                image.color = SupRunState.BoardColor(index);
                 SupUiFactory.SetRect(rect, new Vector2(0.22f, 0.42f),
                     new Vector2(0.78f, 0.74f), Vector2.zero, Vector2.zero);
             }
@@ -841,20 +982,21 @@ public class SupPortraitMenu : MonoBehaviour
             new Vector2(8f, 8f), new Vector2(-8f, 58f));
     }
 
-    private static void NormalizeChoiceButton(Button button)
+    private static void NormalizeChoiceButton(Button button, bool compact)
     {
         NormalizeButton(button);
+        float fontSize = compact ? 32f : 38f;
         TMP_Text[] tmpLabels = button.GetComponentsInChildren<TMP_Text>(true);
         foreach (TMP_Text label in tmpLabels)
         {
-            label.fontSize = 38f;
+            label.fontSize = fontSize;
             label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
             PlaceChoiceLabel(label.rectTransform);
         }
         Text[] labels = button.GetComponentsInChildren<Text>(true);
         foreach (Text label in labels)
         {
-            label.fontSize = 38;
+            label.fontSize = Mathf.RoundToInt(fontSize);
             label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
             PlaceChoiceLabel(label.rectTransform);
         }

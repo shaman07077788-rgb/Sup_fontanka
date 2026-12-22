@@ -77,26 +77,7 @@ public class SupRunSession : MonoBehaviour
         Transform board = FindChildRecursive(playerRoot, "sup2_2");
         if (board == null) return;
 
-        Color[] boardColors =
-        {
-            new Color(0.9339623f, 0.14538093f, 0.14538093f, 1f),
-            new Color(0f, 0.7905237f, 0.990566f, 1f),
-            new Color(0.3490566f, 0.3490566f, 0.3490566f, 1f)
-        };
-        Color selectedColor = boardColors[Mathf.Clamp(SupRunState.SelectedBoard, 0, 2)];
-
-        Renderer[] renderers = board.GetComponentsInChildren<Renderer>(true);
-        foreach (Renderer renderer in renderers)
-        {
-            Material[] materials = renderer.materials;
-            for (int i = 0; i < materials.Length; i++)
-            {
-                if (materials[i] != null && materials[i].name.IndexOf("plastic",
-                    System.StringComparison.OrdinalIgnoreCase) >= 0)
-                    materials[i].color = selectedColor;
-            }
-            renderer.materials = materials;
-        }
+        SupRunState.RecolorBoard(board.gameObject, SupRunState.SelectedBoard);
     }
 
     private void ConfigureFinish()

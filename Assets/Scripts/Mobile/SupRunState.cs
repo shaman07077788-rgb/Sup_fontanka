@@ -31,6 +31,44 @@ public static class SupRunState
     private const string HeroKey = "SUP.Selection.Hero.v1";
     private const string BoardKey = "SUP.Selection.Board.v1";
 
+    public const int BoardCount = 24;
+
+    private static readonly string[] BoardNames =
+    {
+        "КРАСНЫЙ", "СИНИЙ", "ЧЁРНЫЙ", "ЗЕЛЁНЫЙ", "ЖЁЛТЫЙ", "ЛИЛОВЫЙ",
+        "ОРАНЖЕВЫЙ", "БИРЮЗОВЫЙ", "РОЗОВЫЙ", "БЕЛЫЙ", "СЕРЫЙ", "БОРДОВЫЙ",
+        "ТЁМНО-СИНИЙ", "ГОЛУБОЙ", "САЛАТОВЫЙ", "ИЗУМРУДНЫЙ", "ФИОЛЕТОВЫЙ", "ПУРПУРНЫЙ",
+        "КОРАЛЛОВЫЙ", "ЗОЛОТОЙ", "БЕЖЕВЫЙ", "ШОКОЛАДНЫЙ", "МЯТНЫЙ", "ЛАВАНДОВЫЙ"
+    };
+
+    private static readonly Color[] BoardPalette =
+    {
+        new Color(0.9339623f, 0.14538093f, 0.14538093f, 1f),
+        new Color(0f, 0.7905237f, 0.990566f, 1f),
+        new Color(0.3490566f, 0.3490566f, 0.3490566f, 1f),
+        new Color(0.12f, 0.78f, 0.36f, 1f),
+        new Color(1f, 0.72f, 0.08f, 1f),
+        new Color(0.68f, 0.32f, 0.9f, 1f),
+        new Color(1f, 0.36f, 0.05f, 1f),
+        new Color(0f, 0.72f, 0.68f, 1f),
+        new Color(1f, 0.28f, 0.55f, 1f),
+        new Color(0.92f, 0.95f, 0.97f, 1f),
+        new Color(0.52f, 0.56f, 0.6f, 1f),
+        new Color(0.55f, 0.04f, 0.12f, 1f),
+        new Color(0.03f, 0.16f, 0.48f, 1f),
+        new Color(0.35f, 0.78f, 1f, 1f),
+        new Color(0.55f, 0.95f, 0.12f, 1f),
+        new Color(0f, 0.45f, 0.28f, 1f),
+        new Color(0.38f, 0.08f, 0.65f, 1f),
+        new Color(0.78f, 0.05f, 0.48f, 1f),
+        new Color(1f, 0.38f, 0.28f, 1f),
+        new Color(0.83f, 0.58f, 0.08f, 1f),
+        new Color(0.78f, 0.66f, 0.48f, 1f),
+        new Color(0.32f, 0.15f, 0.07f, 1f),
+        new Color(0.45f, 0.9f, 0.72f, 1f),
+        new Color(0.72f, 0.62f, 0.95f, 1f)
+    };
+
     private static SupRouteDirection selectedDirection = SupRouteDirection.Forward;
 
     public static SupRouteDirection SelectedDirection
@@ -50,12 +88,47 @@ public static class SupRunState
 
     public static int SelectedBoard
     {
-        get { return Mathf.Clamp(PlayerPrefs.GetInt(BoardKey, 0), 0, 2); }
+        get { return Mathf.Clamp(PlayerPrefs.GetInt(BoardKey, 0), 0, BoardCount - 1); }
         set
         {
-            PlayerPrefs.SetInt(BoardKey, Mathf.Clamp(value, 0, 2));
+            PlayerPrefs.SetInt(BoardKey, Mathf.Clamp(value, 0, BoardCount - 1));
             PlayerPrefs.Save();
         }
+    }
+
+    public static string BoardName(int index)
+    {
+        return BoardNames[Mathf.Clamp(index, 0, BoardCount - 1)];
+    }
+
+    public static Color BoardColor(int index)
+    {
+        return BoardPalette[Mathf.Clamp(index, 0, BoardCount - 1)];
+    }
+
+    public static void RecolorBoard(GameObject board, int index)
+    {
+        if (board == null) return;
+        Color selectedColor = BoardColor(index);
+        Renderer[] renderers = board.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer renderer in renderers)
+        {
+            Material[] materials = renderer.materials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null || !IsBoardBodyMaterial(material.name)) continue;
+                if (material.HasProperty("_Color")) material.color = selectedColor;
+            }
+            renderer.materials = materials;
+        }
+    }
+
+    private static bool IsBoardBodyMaterial(string materialName)
+    {
+        return materialName.IndexOf("plastic", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || materialName.IndexOf("textile", System.StringComparison.OrdinalIgnoreCase) >= 0
+            || materialName.IndexOf("rubber", System.StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     public static bool ReverseUnlocked

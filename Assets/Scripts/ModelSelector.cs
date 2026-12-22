@@ -39,6 +39,21 @@ public class ModelSelector : MonoBehaviour
         SelectionChanged?.Invoke(selectedCharacterIndex);
     }
 
+    public void AddChoice(GameObject model, Button button)
+    {
+        if (model == null || button == null) return;
+
+        int index = models != null ? models.Length : 0;
+        System.Array.Resize(ref models, index + 1);
+        System.Array.Resize(ref buttons, index + 1);
+        models[index] = model;
+        buttons[index] = button;
+
+        PrepareButton(button);
+        button.onClick.AddListener(delegate { SelectCharacter(index); });
+        UpdateCharacterDisplay();
+    }
+
     private static void PrepareButton(Button button)
     {
         button.interactable = true;

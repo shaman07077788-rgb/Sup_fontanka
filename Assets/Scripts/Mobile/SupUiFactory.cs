@@ -114,7 +114,7 @@ public static class SupUiFactory
             ? new Color(0.14901961f, 0f, 0.3254902f, 1f)
             : Color.white;
         Text label = CreateLabel(item.transform, "Label", value, 50, labelColor,
-            TextAnchor.MiddleLeft, Vector2.zero, Vector2.one,
+            TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
             new Vector2(24f, 8f), new Vector2(-24f, -8f));
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 32;

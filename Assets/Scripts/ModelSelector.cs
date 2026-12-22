@@ -7,6 +7,7 @@ public class ModelSelector : MonoBehaviour
     public GameObject[] models;
     public Button[] buttons;
     public event Action<int> SelectionChanged;
+    public Func<int, bool> SelectionFilter { get; set; }
 
     private int selectedCharacterIndex;
 
@@ -34,7 +35,10 @@ public class ModelSelector : MonoBehaviour
     public void SelectCharacter(int index)
     {
         if (models == null || models.Length == 0) return;
-        selectedCharacterIndex = Mathf.Clamp(index, 0, models.Length - 1);
+        int clampedIndex = Mathf.Clamp(index, 0, models.Length - 1);
+        if (SelectionFilter != null && !SelectionFilter(clampedIndex)) return;
+
+        selectedCharacterIndex = clampedIndex;
         UpdateCharacterDisplay();
         SelectionChanged?.Invoke(selectedCharacterIndex);
     }

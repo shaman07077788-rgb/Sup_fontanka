@@ -1,18 +1,24 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class MoneySack : MonoBehaviour
 {
-    public int scoreBoost = 100; // Увеличение счета
+    public int scoreBoost = 100;
 
-    void OnTriggerEnter(Collider other)
+    private bool collected;
+
+    private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
-        {
-            other.GetComponent<Score>().AddScore(scoreBoost); // Увеличиваем счет игрока
-            other.GetComponent<EnvironmentAudioController>().MoneySack();
-            Destroy(gameObject); // Уничтожаем мешок после столкновения
-        }
+        if (collected) return;
+
+        Score playerScore = other.GetComponentInParent<Score>();
+        if (playerScore == null || !playerScore.gameObject.CompareTag("Player")) return;
+
+        collected = true;
+        playerScore.AddScore(scoreBoost);
+        SupRunState.EarnMoney(scoreBoost);
+
+        EnvironmentAudioController audio = other.GetComponentInParent<EnvironmentAudioController>();
+        if (audio != null) audio.MoneySack();
+        Destroy(gameObject);
     }
 }

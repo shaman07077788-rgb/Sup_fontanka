@@ -45,6 +45,7 @@ public class SupPortraitMenu : MonoBehaviour
     private readonly Vector3[] worldCorners = new Vector3[4];
     private bool previewFitPending;
     private int boardPage;
+    private string boardShopMessage;
     private int lastScreenWidth;
     private int lastScreenHeight;
 
@@ -183,6 +184,7 @@ public class SupPortraitMenu : MonoBehaviour
         if (boardSelector != null)
         {
             ExpandBoardChoices(boardSelector);
+            boardSelector.SelectionFilter = BoardSelectionRequested;
             boardSelector.SelectionChanged += BoardSelectionChanged;
             boardSelector.SelectCharacter(SupRunState.SelectedBoard);
             ConfigureBoardPreview(boardSelector);
@@ -222,10 +224,10 @@ public class SupPortraitMenu : MonoBehaviour
         SupUiFactory.CreatePanel(panel, "Direction Records Background",
             new Color(0.025f, 0.06f, 0.1f, 0.72f),
             new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(-500f, -355f), new Vector2(500f, -235f));
-        directionInfo = SupUiFactory.CreateLabel(panel, "Direction Records", "", 44,
+            new Vector2(-500f, -375f), new Vector2(500f, -235f));
+        directionInfo = SupUiFactory.CreateLabel(panel, "Direction Records", "", 34,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-            new Vector2(-480f, -350f), new Vector2(480f, -240f));
+            new Vector2(-480f, -370f), new Vector2(480f, -240f));
         RefreshDirectionControls();
     }
 
@@ -252,7 +254,29 @@ public class SupPortraitMenu : MonoBehaviour
     private void ChangeBoardPage(int delta)
     {
         boardPage += delta;
+        boardShopMessage = null;
         UpdateBoardChoicePage();
+    }
+
+    private bool BoardSelectionRequested(int index)
+    {
+        if (SupRunState.IsBoardOwned(index))
+        {
+            boardShopMessage = null;
+            return true;
+        }
+
+        int price = SupRunState.BoardPurchasePrice;
+        if (!SupRunState.TryPurchaseBoard(index))
+        {
+            boardShopMessage = "НУЖНО " + price + " • ЕСТЬ " + SupRunState.Money;
+            UpdateBoardChoicePage();
+            return false;
+        }
+
+        boardShopMessage = "КУПЛЕН: " + SupRunState.BoardName(index);
+        RefreshDirectionControls();
+        return true;
     }
 
     private void BoardSelectionChanged(int index)
@@ -274,15 +298,24 @@ public class SupPortraitMenu : MonoBehaviour
         for (int i = 0; i < boardSelector.buttons.Length; i++)
         {
             Button button = boardSelector.buttons[i];
-            if (button != null) button.gameObject.SetActive(i >= first && i < last);
+            if (button == null) continue;
+            button.gameObject.SetActive(i >= first && i < last);
+
+            bool owned = SupRunState.IsBoardOwned(i);
+            string status = i == SupRunState.DefaultBoardIndex
+                ? "БАЗОВЫЙ"
+                : (owned ? "КУПЛЕН" : SupRunState.BoardPurchasePrice.ToString());
+            SetButtonText(button, SupRunState.BoardName(i) + "\n" + status);
         }
 
         if (boardPreviousButton != null) boardPreviousButton.interactable = boardPage > 0;
         if (boardNextButton != null) boardNextButton.interactable = boardPage < pageCount - 1;
         if (boardPageInfo != null)
         {
-            boardPageInfo.text = (first + 1) + "–" + last + " / " + SupRunState.BoardCount
-                + " • ВЫБРАН: " + SupRunState.BoardName(boardSelector.SelectedCharacterIndex);
+            string range = (first + 1) + "–" + last + " / " + SupRunState.BoardCount;
+            boardPageInfo.text = range + " • " + (!string.IsNullOrEmpty(boardShopMessage)
+                ? boardShopMessage
+                : "ВЫБРАН: " + SupRunState.BoardName(boardSelector.SelectedCharacterIndex));
         }
     }
 
@@ -312,7 +345,8 @@ public class SupPortraitMenu : MonoBehaviour
         string reverseRecord = SupRunState.ReverseUnlocked
             ? FormatMenuRecord(SupRouteDirection.Reverse)
             : "Обратно: доплыви туда, чтобы открыть";
-        directionInfo.text = forwardRecord + "\n" + reverseRecord;
+        directionInfo.text = forwardRecord + "\n" + reverseRecord
+            + "\nКошелёк: " + SupRunState.Money;
     }
 
     private static void SetDirectionButtonState(Button button, bool selected, string text)
@@ -386,6 +420,8 @@ public class SupPortraitMenu : MonoBehaviour
     {
         if (characterMenu == null) return;
         ShowOnly(characterMenu);
+        boardShopMessage = null;
+        UpdateBoardChoicePage();
         RefreshDirectionControls();
         previewFitPending = true;
     }
@@ -679,7 +715,11 @@ public class SupPortraitMenu : MonoBehaviour
     private void OnDestroy()
     {
         if (heroSelector != null) heroSelector.SelectionChanged -= AppearanceSelectionChanged;
-        if (boardSelector != null) boardSelector.SelectionChanged -= BoardSelectionChanged;
+        if (boardSelector != null)
+        {
+            boardSelector.SelectionChanged -= BoardSelectionChanged;
+            boardSelector.SelectionFilter = null;
+        }
     }
 
     private static void PreparePanel(RectTransform panel)
@@ -956,8 +996,8 @@ public class SupPortraitMenu : MonoBehaviour
                 image.type = Image.Type.Simple;
                 image.preserveAspect = false;
                 image.color = SupRunState.BoardColor(index);
-                SupUiFactory.SetRect(rect, new Vector2(0.22f, 0.42f),
-                    new Vector2(0.78f, 0.74f), Vector2.zero, Vector2.zero);
+                SupUiFactory.SetRect(rect, new Vector2(0.32f, 0.58f),
+                    new Vector2(0.68f, 0.92f), Vector2.zero, Vector2.zero);
             }
         }
     }
@@ -986,30 +1026,30 @@ public class SupPortraitMenu : MonoBehaviour
     private static void NormalizeChoiceButton(Button button, bool compact)
     {
         NormalizeButton(button);
-        float fontSize = compact ? 32f : 38f;
+        float fontSize = compact ? 28f : 38f;
         TMP_Text[] tmpLabels = button.GetComponentsInChildren<TMP_Text>(true);
         foreach (TMP_Text label in tmpLabels)
         {
             label.fontSize = fontSize;
             label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
-            PlaceChoiceLabel(label.rectTransform);
+            PlaceChoiceLabel(label.rectTransform, compact);
         }
         Text[] labels = button.GetComponentsInChildren<Text>(true);
         foreach (Text label in labels)
         {
             label.fontSize = Mathf.RoundToInt(fontSize);
             label.color = new Color(0.14901961f, 0f, 0.3254902f, 1f);
-            PlaceChoiceLabel(label.rectTransform);
+            PlaceChoiceLabel(label.rectTransform, compact);
         }
     }
 
-    private static void PlaceChoiceLabel(RectTransform rect)
+    private static void PlaceChoiceLabel(RectTransform rect, bool compact)
     {
         rect.anchorMin = new Vector2(0f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0.5f, 0f);
         rect.offsetMin = new Vector2(8f, 8f);
-        rect.offsetMax = new Vector2(-8f, 58f);
+        rect.offsetMax = new Vector2(-8f, compact ? 82f : 58f);
         rect.localScale = Vector3.one;
     }
 

@@ -7,6 +7,7 @@ public static class SupUiFactory
 {
     private static Font uiFont;
     private static Sprite buttonThemeSprite;
+    private static Sprite barFillSprite;
 
     public static void SetButtonTheme(Sprite sprite)
     {
@@ -113,7 +114,7 @@ public static class SupUiFactory
             ? new Color(0.14901961f, 0f, 0.3254902f, 1f)
             : Color.white;
         Text label = CreateLabel(item.transform, "Label", value, 50, labelColor,
-            TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+            TextAnchor.MiddleLeft, Vector2.zero, Vector2.one,
             new Vector2(24f, 8f), new Vector2(-24f, -8f));
         label.resizeTextForBestFit = true;
         label.resizeTextMinSize = 32;
@@ -133,6 +134,14 @@ public static class SupUiFactory
             new Vector2(5f, 5f), new Vector2(-5f, -5f));
 
         Image fill = fillObject.GetComponent<Image>();
+        if (barFillSprite == null)
+        {
+            Texture2D texture = Texture2D.whiteTexture;
+            barFillSprite = Sprite.Create(texture,
+                new Rect(0f, 0f, texture.width, texture.height),
+                new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect);
+        }
+        fill.sprite = barFillSprite;
         fill.color = color;
         fill.type = Image.Type.Filled;
         fill.fillMethod = Image.FillMethod.Horizontal;

@@ -67,10 +67,12 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     private static float GetTrafficSpeed(string objectName)
     {
         string value = objectName.ToLowerInvariant();
-        if (value.Contains("teplohod")) return 3.5f;
-        if (value.Contains("hidr") || value.Contains("jetski")) return 8f;
-        if (value.Contains("motoboat")) return 5.5f;
-        return 4.5f;
+        if (value.Contains("teplohod")) return 5f;
+        if (value.Contains("hidr") || value.Contains("jetski")) return 15f;
+        if (value.Contains("motoboat")) return 9.5f;
+        if (value.Contains("fisherboat")) return 6.5f;
+        if (value.Contains("oldrowboat")) return 3.5f;
+        return 7f;
     }
 
     private static void ApplyShipColor(GameObject ship)

@@ -11,6 +11,8 @@ public class SupPortraitGameUI : MonoBehaviour
 
     private Image healthBar;
     private Image staminaBar;
+    private Text healthLabel;
+    private Text staminaLabel;
     private Text timeLabel;
     private Text scoreLabel;
     private Text resultTitle;
@@ -60,10 +62,10 @@ public class SupPortraitGameUI : MonoBehaviour
             new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(45f, -180f), new Vector2(470f, -125f));
 
-        SupUiFactory.CreateLabel(root, "HP Label", "ЗДОРОВЬЕ", 25, Color.white,
+        healthLabel = SupUiFactory.CreateLabel(root, "HP Label", "ЗДОРОВЬЕ 100/100", 25, Color.white,
             TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(50f, -145f), new Vector2(460f, -105f));
-        SupUiFactory.CreateLabel(root, "SP Label", "СИЛЫ", 25, Color.white,
+        staminaLabel = SupUiFactory.CreateLabel(root, "SP Label", "СИЛЫ 100/100", 25, Color.white,
             TextAnchor.MiddleLeft, new Vector2(0f, 1f), new Vector2(0f, 1f),
             new Vector2(50f, -220f), new Vector2(460f, -180f));
 
@@ -159,9 +161,17 @@ public class SupPortraitGameUI : MonoBehaviour
     private void Update()
     {
         if (health != null)
+        {
             healthBar.fillAmount = health.MaxHP > 0f ? Mathf.Clamp01(health.HP / health.MaxHP) : 0f;
+            healthLabel.text = "ЗДОРОВЬЕ " + Mathf.CeilToInt(health.HP) + "/" +
+                Mathf.CeilToInt(health.MaxHP);
+        }
         if (stamina != null)
+        {
             staminaBar.fillAmount = stamina.MaxSP > 0f ? Mathf.Clamp01(stamina.SP / stamina.MaxSP) : 0f;
+            staminaLabel.text = "СИЛЫ " + Mathf.CeilToInt(stamina.SP) + "/" +
+                Mathf.CeilToInt(stamina.MaxSP);
+        }
         if (gameTime != null)
             timeLabel.text = "Время: " + gameTime.PlayerTime.ToString("0.00");
         if (score != null)
@@ -231,6 +241,7 @@ public class SupPortraitGameUI : MonoBehaviour
             resultStats.text = SupRunState.DirectionCode(direction) + " • " +
                 SupRunState.DirectionName(direction) +
                 "\nВремя: " + time.ToString("0.00") + " с\nСчёт: " + points +
+                (health != null && health.HP <= 0f ? "\nЗдоровье закончилось" : "") +
                 "\nРекорды не изменены";
         }
 

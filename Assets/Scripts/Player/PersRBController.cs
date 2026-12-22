@@ -9,8 +9,8 @@ public class PersRBController : MonoBehaviour
     [SerializeField] private float mobileTurnSpeed = 50f;
     [SerializeField] private float steeringResponse = 4f;
     [SerializeField] private float maxForwardSpeed = 8f;
-    [SerializeField] private float maxSprintSpeed = 14f;
-    [SerializeField] private float sprintForceMultiplier = 2f;
+    [SerializeField] private float maxSprintSpeed = 15f;
+    [SerializeField] private float sprintForceMultiplier = 2.5f;
 
     private Transform supTransform;
     private Vector3 direction;
@@ -61,13 +61,14 @@ public class PersRBController : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (EndGame.HasEnded) return;
+        if (EndGame.HasEnded ||
+            (SupRunSession.Instance != null && SupRunSession.Instance.IsResolving)) return;
 
         // The original controller used positive yaw for positive horizontal input.
         float rotation = h * mobileTurnSpeed * Time.fixedDeltaTime;
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, rotation, 0f));
 
-        bool sprinting = SupControlState.SprintHeld && stamina != null && stamina.SP > 0f;
+        bool sprinting = stamina != null && stamina.IsSprinting;
         float force = speed * (sprinting ? sprintForceMultiplier : 1f);
         rb.AddForce(direction * force * -v, ForceMode.Force);
 

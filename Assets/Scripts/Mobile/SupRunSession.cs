@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -8,12 +9,16 @@ public class SupRunSession : MonoBehaviour
     public SupRouteDirection Direction { get; private set; }
     public SupRunResult LastResult { get; private set; }
     public float FinalTime { get; private set; }
+    public bool IsResolving => deathSequenceStarted || resolved;
+
+    [SerializeField] private float deathEffectDuration = 1.8f;
 
     private GameObject player;
     private Health playerHealth;
     private InGameTime gameTime;
     private bool finishRequested;
     private bool deathRequested;
+    private bool deathSequenceStarted;
     private bool resolved;
 
     private void Awake()
@@ -146,7 +151,7 @@ public class SupRunSession : MonoBehaviour
 
     public void RequestPlayerFinish(Collider other)
     {
-        if (resolved || other == null || !other.CompareTag("Player")) return;
+        if (resolved || deathSequenceStarted || other == null || !other.CompareTag("Player")) return;
         Health health = other.GetComponentInParent<Health>();
         if (health != null) playerHealth = health;
         finishRequested = true;
@@ -154,22 +159,66 @@ public class SupRunSession : MonoBehaviour
 
     public void RequestPlayerDeath()
     {
-        if (!resolved) deathRequested = true;
+        if (!resolved && !deathSequenceStarted) deathRequested = true;
     }
 
     private void LateUpdate()
     {
-        if (resolved) return;
+        if (resolved || deathSequenceStarted) return;
 
         bool dead = deathRequested || (playerHealth != null && playerHealth.HP <= 0f);
         if (dead)
         {
-            ResolveRun(false);
+            BeginDeathSequence();
             return;
         }
 
         if (finishRequested)
             ResolveRun(true);
+    }
+
+    private void BeginDeathSequence()
+    {
+        deathSequenceStarted = true;
+        finishRequested = false;
+        deathRequested = false;
+        SupControlState.Reset();
+        CaptureFinalTime();
+
+        if (player != null)
+        {
+            PersRBController controller = player.GetComponent<PersRBController>();
+            if (controller != null) controller.enabled = false;
+
+            Rigidbody body = player.GetComponent<Rigidbody>();
+            if (body != null)
+            {
+                body.velocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+                body.isKinematic = true;
+            }
+
+            Sinking sinking = player.GetComponent<Sinking>();
+            if (sinking != null) sinking.PlayerSink();
+        }
+
+        StartCoroutine(CompleteDeathSequence());
+    }
+
+    private IEnumerator CompleteDeathSequence()
+    {
+        yield return new WaitForSeconds(deathEffectDuration);
+        ResolveRun(false);
+    }
+
+    private void CaptureFinalTime()
+    {
+        if (gameTime == null) gameTime = FindObjectOfType<InGameTime>();
+        if (gameTime != null)
+        {
+            gameTime.StopTimer();
+            FinalTime = gameTime.PlayerTime;
+        }
     }
 
     private void ResolveRun(bool success)
@@ -178,13 +227,7 @@ public class SupRunSession : MonoBehaviour
         finishRequested = false;
         deathRequested = false;
         SupControlState.Reset();
-
-        gameTime = FindObjectOfType<InGameTime>();
-        if (gameTime != null)
-        {
-            gameTime.StopTimer();
-            FinalTime = gameTime.PlayerTime;
-        }
+        CaptureFinalTime();
 
         if (success)
             LastResult = SupRunState.RegisterSuccessfulFinish(Direction, FinalTime);

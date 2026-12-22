@@ -4,16 +4,17 @@ using UnityEngine.Events;
 public class Stamina : MonoBehaviour
 {
     [SerializeField] private GameObject _player;
-    [SerializeField] private float staminaLost = 0.4f;
-    [SerializeField] private float staminaAdd = 0.1f;
+    [SerializeField] private float staminaLostPerSecond = 12f;
+    [SerializeField] private float staminaAddPerSecond = 6f;
     [SerializeField] private float speedMultiplier = 15f;
-    [SerializeField] private float delay = 3f;
+    [SerializeField] private float recoveryDelay = 2f;
     [SerializeField] private float _maxSP = 100f;
     [SerializeField] private UnityEvent<float> SpChanged;
     [SerializeField] private UnityEvent<float> SpChangedPercent;
 
     private float _currentSP;
     private float recoveryTimer;
+    private bool sprintExhausted;
 
     public float MaxSP
     {
@@ -41,24 +42,39 @@ public class Stamina : MonoBehaviour
 
     private void FixedUpdate()
     {
-        IsSprinting = SupControlState.SprintHeld && SP > 0f && !EndGame.HasEnded;
+        bool runIsResolving = SupRunSession.Instance != null && SupRunSession.Instance.IsResolving;
+        bool wantsSprint = SupControlState.SprintHeld && !EndGame.HasEnded && !runIsResolving;
+
+        if (!wantsSprint)
+            sprintExhausted = false;
+        if (SP <= 0f)
+            sprintExhausted = true;
+
+        IsSprinting = wantsSprint && !sprintExhausted && SP > 0f;
 
         if (IsSprinting)
         {
             recoveryTimer = 0f;
-            LoseStamina(staminaLost);
+            LoseStamina(staminaLostPerSecond * Time.fixedDeltaTime);
+            if (SP <= 0f)
+            {
+                sprintExhausted = true;
+                IsSprinting = false;
+            }
+            return;
         }
-        else
-        {
-            recoveryTimer += Time.fixedDeltaTime;
-            if (recoveryTimer >= delay && SP < _maxSP)
-                AddStamina(staminaAdd);
-        }
+
+        if (EndGame.HasEnded || runIsResolving) return;
+
+        recoveryTimer += Time.fixedDeltaTime;
+        if (recoveryTimer >= recoveryDelay && SP < _maxSP)
+            AddStamina(staminaAddPerSecond * Time.fixedDeltaTime);
     }
 
     public void Init()
     {
         recoveryTimer = 0f;
+        sprintExhausted = false;
         IsSprinting = false;
         SP = _maxSP;
     }

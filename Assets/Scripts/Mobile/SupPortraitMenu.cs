@@ -907,8 +907,9 @@ public class SupPortraitMenu : MonoBehaviour
             Button button = selector.buttons[i];
             if (button == null) continue;
 
-            int column = twoRows ? i % 3 : i;
-            int row = twoRows ? i / 3 : 0;
+            int pageLocalIndex = twoRows ? i % BoardPageSize : i;
+            int column = twoRows ? pageLocalIndex % 3 : i;
+            int row = twoRows ? pageLocalIndex / 3 : 0;
             RectTransform rect = button.transform as RectTransform;
             rect.SetParent(panel, false);
             rect.anchorMin = new Vector2(0.5f, 0f);

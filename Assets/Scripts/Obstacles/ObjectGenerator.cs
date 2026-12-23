@@ -27,15 +27,39 @@ public class ObjectGenerator : MonoBehaviour
 
     void GenerateRandomObject()
     {
-        if (objectsToGenerate.Length > 0)
+        if (objectsToGenerate.Length == 0) return;
+
+        int randomIndex = Random.Range(0, objectsToGenerate.Length);
+        GameObject selectedObject = objectsToGenerate[randomIndex];
+        if (selectedObject == null) return;
+
+        bool dangerous = IsDangerousObject(selectedObject.name);
+        float density = dangerous ? SupRaceState.ObstacleDensity : 1f;
+        if (dangerous && density < 1f && Random.value > density) return;
+
+        int spawnCount = 1;
+        if (dangerous && density > 1f && Random.value < density - 1f) spawnCount = 2;
+
+        for (int i = 0; i < spawnCount; i++)
         {
-            int randomIndex = Random.Range(0, objectsToGenerate.Length);
-            GameObject selectedObject = objectsToGenerate[randomIndex];
+            Vector3 position = transform.position;
+            if (i > 0)
+            {
+                int directionSign = SupRunState.DirectionSign(SupRunState.SelectedDirection);
+                position += Vector3.forward * directionSign * 4f;
+            }
 
-            GameObject newObject = Instantiate(selectedObject, transform.position, transform.rotation, transform);
-
+            GameObject newObject = Instantiate(selectedObject, position, transform.rotation, transform);
             ApplyColorChange(newObject);
         }
+    }
+
+    private bool IsDangerousObject(string objectName)
+    {
+        string value = objectName.Replace("(Clone)", "").Trim();
+        if (bottleObjects.Contains(value)) return false;
+        string lower = value.ToLowerInvariant();
+        return !lower.Contains("money") && !lower.Contains("fish");
     }
 
     void ApplyColorChange(GameObject obj)

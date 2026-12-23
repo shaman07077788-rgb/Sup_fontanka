@@ -26,7 +26,8 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         while (true)
         {
             GenerateRandomShipOrJetSki();
-            yield return new WaitForSeconds(spawnInterval);
+            float density = Mathf.Max(0.1f, SupRaceState.TrafficDensity);
+            yield return new WaitForSeconds(Mathf.Max(1.5f, spawnInterval / density));
         }
     }
 
@@ -60,7 +61,8 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         GameObject newShip = Instantiate(selectedObject, randomPosition, Quaternion.identity, transform);
         SupOncomingTraffic traffic = newShip.GetComponent<SupOncomingTraffic>();
         if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
-        traffic.Configure(GetTrafficSpeed(selectedObject.name), directionSign, player);
+        traffic.Configure(GetTrafficSpeed(selectedObject.name) *
+            SupRaceState.TrafficSpeedMultiplier, directionSign, player);
         ApplyShipColor(newShip);
     }
 

@@ -214,6 +214,12 @@ public static class SupRunState
         get { return PlayerPrefs.GetInt(ReverseUnlockedKey, 0) == 1; }
     }
 
+    public static void UnlockReverse()
+    {
+        PlayerPrefs.SetInt(ReverseUnlockedKey, 1);
+        PlayerPrefs.Save();
+    }
+
     public static bool SelectDirection(SupRouteDirection direction)
     {
         if (direction == SupRouteDirection.Reverse && !ReverseUnlocked)

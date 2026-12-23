@@ -1,17 +1,26 @@
 using UnityEngine;
-using System.Collections;
-using System.Collections.Generic;
 
 public class WaterBottle : MonoBehaviour
 {
-    public float staminaBoost = 20f; // Увеличение запаса сил
+    public float staminaBoost = 20f;
+    private bool collected;
 
-    void OnTriggerEnter(Collider other)
+    public void Configure(float amount)
     {
-        if (other.CompareTag("Player"))
-        {
-            other.GetComponent<Stamina>().AddStamina(staminaBoost); // Увеличиваем запас сил игрока
-            Destroy(gameObject); // Уничтожаем бутылку после столкновения
-        }
+        staminaBoost = Mathf.Max(0f, amount);
+    }
+
+    private void OnTriggerEnter(Collider other)
+    {
+        if (collected || !other.CompareTag("Player")) return;
+
+        Stamina stamina = other.GetComponent<Stamina>();
+        if (stamina == null) stamina = other.GetComponentInParent<Stamina>();
+        if (stamina == null) return;
+
+        collected = true;
+        stamina.AddStamina(staminaBoost);
+        SupPortraitGameUI.ShowPickupReward("+" + Mathf.RoundToInt(staminaBoost) + " SP");
+        Destroy(gameObject);
     }
 }

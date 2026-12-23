@@ -6,51 +6,18 @@ public class ObjectGenerator : MonoBehaviour
 {
     public GameObject[] objectsToGenerate; // Массив объектов для генерации
 
-    // Список объектов-бутылок
-    private List<string> bottleObjects = new List<string>
+    // Цвет и награда каждого предмета связаны одним именем префаба.
+    private readonly List<string> bottleObjects = new List<string>
     {
-        "BoosterBottle", "Plastic Water Bottle Full", "waterBottle 1"
+        "waterBottle 1", "cola_can", "BoosterBottle", "Plastic Water Bottle Full"
     };
+
+    private const float bottleVisibleSize = 1.4f;
 
     // Список деревянных объектов
     private List<string> woodenObjects = new List<string>
     {
         "wodenCrate", "WoodBox", "WoodBox2", "WoodenBarrel"
-    };
-
-    // Пастельная палитра для бутылок (цвета для тела и крышки)
-    private List<Color> softColors = new List<Color>
-    {
-        new Color(0.9f, 0.6f, 0.6f),  // Светло-красный
-        new Color(0.6f, 0.8f, 0.6f),  // Пастельно-зеленый
-        new Color(0.6f, 0.7f, 0.9f),  // Светло-синий
-        new Color(0.9f, 0.9f, 0.6f),  // Пастельно-желтый
-        new Color(1.0f, 0.7f, 0.5f),  // Лососевый
-        new Color(0.7f, 0.5f, 1.0f),  // Лавандовый
-        new Color(0.7f, 1.0f, 0.9f),  // Аквамарин
-        new Color(1.0f, 0.6f, 0.8f),  // Светло-розовый
-        new Color(0.7f, 0.9f, 0.5f),  // Светло-зеленый
-        new Color(0.8f, 0.8f, 0.8f),  // Светло-серый
-        new Color(0.9f, 0.5f, 0.3f),  // Терракотовый
-        new Color(0.6f, 0.4f, 0.2f),  // Карамельный
-        new Color(0.8f, 0.9f, 0.7f),  // Лаймовый пастельный
-        new Color(0.5f, 0.5f, 0.9f),  // Светлый индиго
-        new Color(0.9f, 0.7f, 0.5f),  // Песочный
-        new Color(0.6f, 0.9f, 0.8f),  // Бирюзовый пастельный
-        new Color(0.8f, 0.6f, 0.9f),  // Сиреневый
-        new Color(0.9f, 0.8f, 0.6f),  // Бежевый
-        new Color(0.7f, 0.3f, 0.3f),  // Гранатовый
-        new Color(0.6f, 0.3f, 0.1f),  // Охра
-        new Color(0.8f, 0.5f, 0.7f),  // Розово-лиловый
-        new Color(0.5f, 0.8f, 0.6f),  // Светлая мята
-        new Color(0.9f, 0.6f, 0.7f),  // Персиковый пастельный
-        new Color(0.5f, 0.9f, 0.9f),  // Нежно-голубой
-        new Color(0.7f, 0.5f, 0.4f),  // Кофейный
-        new Color(0.4f, 0.6f, 0.9f),  // Голубой синий
-        new Color(0.8f, 0.8f, 0.5f),  // Золотисто-желтый
-        new Color(0.7f, 0.9f, 0.9f),  // Нежный лазурный
-        new Color(0.9f, 0.7f, 0.9f),  // Светлый фиолетовый
-        new Color(0.8f, 0.4f, 0.3f)   // Темно-терракотовый
     };
 
     void Start()
@@ -86,75 +53,98 @@ public class ObjectGenerator : MonoBehaviour
         }
     }
 
-void ApplyBottleColor(GameObject obj)
-{
-    // Определяем имя без (Clone)
-    string objName = obj.name.Replace("(Clone)", "").Trim();
-
-    // Случайные цвета из пастельной палитры
-    Color color1 = softColors[Random.Range(0, softColors.Count)];
-    Color color2;
-    do
+    private void ApplyBottleColor(GameObject obj)
     {
-        color2 = softColors[Random.Range(0, softColors.Count)];
-    }
-    while (Mathf.Abs(color1.r - color2.r) < 0.2f &&
-           Mathf.Abs(color1.g - color2.g) < 0.2f &&
-           Mathf.Abs(color1.b - color2.b) < 0.2f);
-
-    if (objName == "Plastic Water Bottle Full")
-    {
-        // Меняем цвет жидкости и крышки
-        Transform bottle = obj.transform.Find("PlasticBottle");
-        if (bottle != null)
+        string objName = obj.name.Replace("(Clone)", "").Trim();
+        Color bodyColor;
+        switch (objName)
         {
-            Renderer rend = bottle.GetComponent<Renderer>();
-            if (rend != null)
+            case "waterBottle 1":
+                bodyColor = new Color(0.12f, 0.62f, 1f); // Голубой: +20 SP
+                break;
+            case "cola_can":
+                bodyColor = new Color(0.18f, 0.78f, 0.28f); // Зелёный: +35 SP
+                break;
+            case "BoosterBottle":
+                bodyColor = new Color(1f, 0.82f, 0.1f); // Жёлтый: ×1,5 на 4 с
+                break;
+            case "Plastic Water Bottle Full":
+                bodyColor = new Color(1f, 0.43f, 0.08f); // Оранжевый: ×2 на 5 с
+                break;
+            default:
+                return;
+        }
+
+        Color capColor = bodyColor * 0.72f;
+        capColor.a = 1f;
+        ConfigureBottleReward(obj, objName);
+        NormalizeBottleSize(obj);
+
+        if (objName == "Plastic Water Bottle Full")
+        {
+            Transform bottle = obj.transform.Find("PlasticBottle");
+            if (bottle != null)
             {
-                foreach (Material mat in rend.materials)
+                Renderer rend = bottle.GetComponent<Renderer>();
+                if (rend != null)
                 {
-                    if (mat.name.Contains("WaterBottle"))
+                    foreach (Material mat in rend.materials)
                     {
-                        mat.color = color1;
+                        if (mat.name.Contains("WaterBottle")) mat.color = bodyColor;
                     }
                 }
             }
+
+            Transform cap = obj.transform.Find("BottleCap");
+            if (cap != null) SetRendererColor(cap.GetComponent<Renderer>(), capColor);
+            return;
         }
 
-        Transform cap = obj.transform.Find("BottleCap");
-        if (cap != null)
-        {
-            Renderer capRend = cap.GetComponent<Renderer>();
-            if (capRend != null)
-            {
-                capRend.material.color = color2;
-            }
-        }
-    }
-    else
-    {
-        // Это обычные BoosterBottle / waterBottle 1
         Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
         foreach (Renderer rend in renderers)
         {
-            string meshName = rend.gameObject.name.ToLower();
-            if (meshName.Contains("capbottle"))
-            {
-                rend.material.color = color2;
-            }
-            else if (meshName.Contains("bodybottle"))
-            {
-                rend.material.color = color1;
-            }
+            string meshName = rend.gameObject.name.ToLowerInvariant();
+            if (objName == "cola_can" || meshName.Contains("bodybottle"))
+                SetRendererColor(rend, bodyColor);
+            else if (meshName.Contains("capbottle"))
+                SetRendererColor(rend, capColor);
         }
     }
-}
-bool ColorsAreTooSimilar(Color a, Color b)
-{
-    return Mathf.Abs(a.r - b.r) < 0.2f &&
-           Mathf.Abs(a.g - b.g) < 0.2f &&
-           Mathf.Abs(a.b - b.b) < 0.2f;
-}
+
+    private static void SetRendererColor(Renderer rend, Color color)
+    {
+        if (rend == null) return;
+        foreach (Material mat in rend.materials) mat.color = color;
+    }
+
+    private static void ConfigureBottleReward(GameObject obj, string objName)
+    {
+        WaterBottle staminaReward = obj.GetComponent<WaterBottle>();
+        if (staminaReward != null)
+        {
+            staminaReward.Configure(objName == "cola_can" ? 35f : 20f);
+            return;
+        }
+
+        SpeedBoostBottle speedReward = obj.GetComponent<SpeedBoostBottle>();
+        if (speedReward == null) return;
+        if (objName == "BoosterBottle") speedReward.Configure(1.5f, 4f);
+        else if (objName == "Plastic Water Bottle Full") speedReward.Configure(2f, 5f);
+    }
+
+    private static void NormalizeBottleSize(GameObject obj)
+    {
+        Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0) return;
+
+        Bounds bounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
+        Vector3 size = bounds.size;
+        float largestDimension = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+        if (largestDimension <= 0.0001f) return;
+
+        obj.transform.localScale *= bottleVisibleSize / largestDimension;
+    }
 
     void ApplyWoodColor(GameObject obj)
     {

@@ -21,6 +21,8 @@ public class PersRBController : MonoBehaviour
     private float v;
     private float impactMovementMultiplier = 1f;
     private float impactEndTime;
+    private float speedBoostMultiplier = 1f;
+    private float speedBoostEndTime;
 
     public float Speed
     {
@@ -81,6 +83,17 @@ public class PersRBController : MonoBehaviour
         rb.AddForce(pushDirection.normalized * pushSpeed, ForceMode.VelocityChange);
     }
 
+    public void ApplySpeedBoost(float multiplier, float duration)
+    {
+        float clampedMultiplier = Mathf.Clamp(multiplier, 1f, 3f);
+        if (duration <= 0f || clampedMultiplier <= 1f) return;
+
+        speedBoostMultiplier = Time.time < speedBoostEndTime
+            ? Mathf.Max(speedBoostMultiplier, clampedMultiplier)
+            : clampedMultiplier;
+        speedBoostEndTime = Mathf.Max(speedBoostEndTime, Time.time + duration);
+    }
+
     private void FixedUpdate()
     {
         if (EndGame.HasEnded ||
@@ -95,13 +108,19 @@ public class PersRBController : MonoBehaviour
             impactEndTime = 0f;
             impactMovementMultiplier = 1f;
         }
+        if (Time.time >= speedBoostEndTime)
+        {
+            speedBoostEndTime = 0f;
+            speedBoostMultiplier = 1f;
+        }
 
         bool sprinting = stamina != null && stamina.IsSprinting;
-        float force = speed * (sprinting ? sprintForceMultiplier : 1f) * impactMovementMultiplier;
+        float movementMultiplier = impactMovementMultiplier * speedBoostMultiplier;
+        float force = speed * (sprinting ? sprintForceMultiplier : 1f) * movementMultiplier;
         rb.AddForce(direction * force * -v, ForceMode.Force);
 
         Vector3 planarVelocity = Vector3.ProjectOnPlane(rb.velocity, Vector3.up);
-        float maxSpeed = (sprinting ? maxSprintSpeed : maxForwardSpeed) * impactMovementMultiplier;
+        float maxSpeed = (sprinting ? maxSprintSpeed : maxForwardSpeed) * movementMultiplier;
         if (planarVelocity.magnitude > maxSpeed)
         {
             Vector3 limited = planarVelocity.normalized * maxSpeed;

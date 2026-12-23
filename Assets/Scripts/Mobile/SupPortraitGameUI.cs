@@ -20,8 +20,12 @@ public class SupPortraitGameUI : MonoBehaviour
     private GameObject pausePanel;
     private GameObject resultPanel;
     private Button switchDirectionButton;
+    private GameObject pickupPanel;
+    private Text pickupLabel;
+    private float pickupMessageEndTime;
     private bool paused;
     private bool resultShown;
+    private static SupPortraitGameUI activeInstance;
 
     private void Start()
     {
@@ -43,6 +47,7 @@ public class SupPortraitGameUI : MonoBehaviour
         gameTime = FindObjectOfType<InGameTime>();
 
         GameSettings.IsPlaying = true;
+        activeInstance = this;
         BuildInterface();
     }
 
@@ -75,6 +80,16 @@ public class SupPortraitGameUI : MonoBehaviour
         scoreLabel = SupUiFactory.CreateLabel(root, "Score", "Счёт: 0", 34, Color.white,
             TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(-220f, -175f), new Vector2(220f, -110f));
+
+        Image pickupBackground = SupUiFactory.CreatePanel(root, "Pickup Reward",
+            new Color(0.02f, 0.06f, 0.1f, 0.88f),
+            new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+            new Vector2(-460f, -345f), new Vector2(460f, -260f));
+        pickupPanel = pickupBackground.gameObject;
+        pickupLabel = SupUiFactory.CreateLabel(pickupPanel.transform, "Pickup Reward Text", "", 38,
+            Color.white, TextAnchor.MiddleCenter, Vector2.zero, Vector2.one,
+            new Vector2(20f, 8f), new Vector2(-20f, -8f));
+        pickupPanel.SetActive(false);
 
         SupUiFactory.CreateButton(root, "Pause", "ПАУЗА",
             new Vector2(1f, 1f), new Vector2(1f, 1f),
@@ -158,8 +173,21 @@ public class SupPortraitGameUI : MonoBehaviour
         return overlay.gameObject;
     }
 
+    public static void ShowPickupReward(string message)
+    {
+        if (activeInstance == null || activeInstance.pickupPanel == null ||
+            activeInstance.pickupLabel == null || string.IsNullOrEmpty(message)) return;
+
+        activeInstance.pickupLabel.text = message;
+        activeInstance.pickupMessageEndTime = Time.time + 2.5f;
+        activeInstance.pickupPanel.SetActive(true);
+    }
+
     private void Update()
     {
+        if (pickupPanel != null && pickupPanel.activeSelf && Time.time >= pickupMessageEndTime)
+            pickupPanel.SetActive(false);
+
         if (health != null)
         {
             healthBar.fillAmount = health.MaxHP > 0f ? Mathf.Clamp01(health.HP / health.MaxHP) : 0f;
@@ -190,6 +218,7 @@ public class SupPortraitGameUI : MonoBehaviour
     {
         resultShown = true;
         paused = false;
+        if (pickupPanel != null) pickupPanel.SetActive(false);
         pausePanel.SetActive(false);
         resultPanel.SetActive(true);
         SupControlState.Reset();
@@ -306,6 +335,7 @@ public class SupPortraitGameUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (activeInstance == this) activeInstance = null;
         SupControlState.Reset();
     }
 }

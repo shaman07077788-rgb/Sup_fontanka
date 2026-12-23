@@ -77,6 +77,12 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
 
     private static void ApplyShipColor(GameObject ship)
     {
+        if (IsTeplohodType(ship))
+        {
+            ApplyTeplohodLivery(ship);
+            return;
+        }
+
         if (IsKazankaType(ship))
         {
             ApplyKazankaTopColor(ship);
@@ -95,6 +101,69 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         }
     }
 
+    private static bool IsTeplohodType(GameObject obj)
+    {
+        return obj.name.ToLowerInvariant().Contains("teplohod");
+    }
+
+    private static readonly Color[] TeplohodHullColors =
+    {
+        new Color(0.045f, 0.25f, 0.47f, 1f),
+        new Color(0.035f, 0.18f, 0.34f, 1f),
+        new Color(0.07f, 0.31f, 0.52f, 1f),
+        new Color(0.10f, 0.22f, 0.34f, 1f)
+    };
+
+    private static void ApplyTeplohodLivery(GameObject ship)
+    {
+        Color hullColor = TeplohodHullColors[Random.Range(0, TeplohodHullColors.Length)];
+        Renderer[] renderers = ship.GetComponentsInChildren<Renderer>();
+        foreach (Renderer rend in renderers)
+        {
+            Material[] materials = rend.materials;
+            bool changed = false;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                Material material = materials[i];
+                if (material == null) continue;
+                if (TryGetTeplohodColor(material.name, hullColor, out Color color))
+                {
+                    material.color = color;
+                    changed = true;
+                }
+            }
+            if (changed) rend.materials = materials;
+        }
+    }
+
+    private static bool TryGetTeplohodColor(string materialName, Color hullColor, out Color color)
+    {
+        string value = materialName.ToLowerInvariant();
+        if (value.Contains("корпус_синий"))
+        {
+            color = hullColor;
+            return true;
+        }
+        if (value.Contains("корпус_белая") || value.Contains("ограждение_белый") || value.Contains("_круг_белый"))
+        {
+            color = new Color(0.93f, 0.94f, 0.92f, 1f);
+            return true;
+        }
+        if (value.Contains("стекло"))
+        {
+            color = new Color(0.025f, 0.07f, 0.11f, 1f);
+            return true;
+        }
+        if (value.Contains("_круг_красный"))
+        {
+            color = new Color(0.95f, 0.32f, 0.06f, 1f);
+            return true;
+        }
+
+        color = Color.clear;
+        return false;
+    }
+
     private static bool IsKazankaType(GameObject obj)
     {
         Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
@@ -110,7 +179,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
 
     private static void ApplyKazankaTopColor(GameObject ship)
     {
-        Color uniformColor = GetRandomColor();
+        Color uniformColor = GetRandomKazankaColor();
         Renderer[] renderers = ship.GetComponentsInChildren<Renderer>();
         foreach (Renderer rend in renderers)
         {
@@ -122,6 +191,11 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
                 rend.material.color = uniformColor;
             }
         }
+    }
+
+    private static Color GetRandomKazankaColor()
+    {
+        return Random.ColorHSV(0f, 1f, 0.25f, 0.55f, 0.55f, 0.8f);
     }
 
     private static Color GetRandomColor()

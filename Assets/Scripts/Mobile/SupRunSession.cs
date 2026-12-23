@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.AI;
 
@@ -7,31 +8,68 @@ public class SupRunSession : MonoBehaviour
     public static SupRunSession Instance { get; private set; }
 
     public SupRouteDirection Direction { get; private set; }
+    public SupGameMode Mode { get; private set; }
+    public SupDifficulty Difficulty { get; private set; }
+    public bool CustomSettings { get; private set; }
     public SupRunResult LastResult { get; private set; }
+    public SupRaceResult LastRaceResult { get; private set; }
     public float FinalTime { get; private set; }
+    public int FinalPlace { get; private set; }
+    public int TotalRacers => Mode == SupGameMode.Race ? raceBots.Count + 1 : 1;
+    public bool RaceUnlockedNow { get; private set; }
+    public bool NextDifficultyUnlockedNow { get; private set; }
     public bool IsResolving => deathSequenceStarted || resolved;
+    public float ElapsedTime => gameTime != null ? gameTime.PlayerTime : Time.timeSinceLevelLoad;
 
     [SerializeField] private float deathEffectDuration = 1.8f;
 
+    private readonly List<SupRaceBot> raceBots = new List<SupRaceBot>();
     private GameObject player;
     private Health playerHealth;
     private InGameTime gameTime;
+    private float startZ;
+    private float finishZ;
     private bool finishRequested;
     private bool deathRequested;
     private bool deathSequenceStarted;
     private bool resolved;
 
+    public int CurrentPlace
+    {
+        get
+        {
+            if (Mode != SupGameMode.Race || player == null) return 1;
+            float playerProgress = SupRaceState.RouteProgress(player.transform.position.z, startZ, finishZ);
+            int ahead = 0;
+            for (int i = 0; i < raceBots.Count; i++)
+            {
+                SupRaceBot bot = raceBots[i];
+                if (bot != null && (bot.Finished || bot.Progress > playerProgress + 0.0005f)) ahead++;
+            }
+            return Mathf.Clamp(ahead + 1, 1, TotalRacers);
+        }
+    }
+
     private void Awake()
     {
         Instance = this;
         Direction = SupRunState.SelectedDirection;
+        SupRaceState.EnsureSelectionValid(Direction);
+        Mode = SupRaceState.SelectedMode;
+        Difficulty = SupRaceState.SelectedDifficulty;
+        CustomSettings = SupRaceState.UseCustomSettings;
         LastResult = null;
+        LastRaceResult = null;
         FinalTime = 0f;
+        FinalPlace = 0;
+        RaceUnlockedNow = false;
+        NextDifficultyUnlockedNow = false;
         SupControlState.Reset();
+        gameTime = FindObjectOfType<InGameTime>();
 
         ConfigurePlayer();
         ConfigureFinish();
-        ConfigureBots();
+        ConfigureRaceBots();
     }
 
     private void ConfigurePlayer()
@@ -83,30 +121,85 @@ public class SupRunSession : MonoBehaviour
     private void ConfigureFinish()
     {
         FinishLineTrigger finish = FindObjectOfType<FinishLineTrigger>();
-        if (finish == null || Direction == SupRouteDirection.Forward) return;
+        if (finish != null && Direction == SupRouteDirection.Reverse)
+            finish.transform.position = new Vector3(0.17f, 12.6f, 31.17f);
 
-        finish.transform.position = new Vector3(0.17f, 12.6f, 31.17f);
+        startZ = player != null ? player.transform.position.z :
+            (Direction == SupRouteDirection.Forward ? 28f : -770f);
+        finishZ = finish != null ? finish.transform.position.z :
+            (Direction == SupRouteDirection.Forward ? -777f : 31.17f);
     }
 
-    private void ConfigureBots()
+    private void ConfigureRaceBots()
     {
-        if (Direction == SupRouteDirection.Forward) return;
-
-        NavAgentBot[] bots = FindObjectsOfType<NavAgentBot>();
-        foreach (NavAgentBot bot in bots)
+        NavAgentBot[] existingBots = FindObjectsOfType<NavAgentBot>();
+        if (Mode != SupGameMode.Race)
         {
-            Vector3 position = bot.transform.position;
-            position.z = -770f;
-            Quaternion rotation = Quaternion.Euler(0f, 180f, 0f);
-
-            NavMeshAgent agent = bot.GetComponent<NavMeshAgent>();
-            if (agent != null && agent.enabled && agent.isOnNavMesh)
-                agent.Warp(position);
-            else
-                bot.transform.position = position;
-
-            bot.transform.rotation = rotation;
+            foreach (NavAgentBot bot in existingBots) bot.gameObject.SetActive(false);
+            return;
         }
+
+        if (existingBots.Length == 0 || existingBots[0] == null)
+        {
+            Debug.LogError("SUP race: no existing bot was found in the scene.");
+            return;
+        }
+
+        NavAgentBot source = existingBots[0];
+        for (int i = 1; i < existingBots.Length; i++) existingBots[i].gameObject.SetActive(false);
+        source.gameObject.SetActive(true);
+        float baseY = source.transform.position.y;
+        float baseYaw = source.transform.rotation.eulerAngles.y;
+        int directionSign = SupRunState.DirectionSign(Direction);
+        int botCount = Mathf.Clamp(SupRaceState.BotCount, 1, 7);
+
+        for (int i = 0; i < botCount; i++)
+        {
+            GameObject botObject = i == 0 ? source.gameObject :
+                Instantiate(source.gameObject, source.transform.position, source.transform.rotation);
+            botObject.name = "Race Bot " + (i + 1);
+            botObject.SetActive(true);
+
+            float lane = LaneForIndex(i);
+            botObject.transform.position = new Vector3(lane, baseY, startZ);
+            botObject.transform.rotation = Quaternion.Euler(0f,
+                baseYaw + (Direction == SupRouteDirection.Reverse ? 180f : 0f), 0f);
+
+            SupRaceBot raceBot = botObject.GetComponent<SupRaceBot>();
+            if (raceBot == null) raceBot = botObject.AddComponent<SupRaceBot>();
+            float individualPace = IndividualPace(i);
+            raceBot.Configure(this, directionSign, startZ, finishZ, lane,
+                8f * SupRaceState.BotSpeedMultiplier * individualPace);
+            ApplyBotAppearance(botObject.transform, i);
+            raceBots.Add(raceBot);
+        }
+    }
+
+    private static float LaneForIndex(int index)
+    {
+        float[] lanes = { -12f, -6f, 6f, 12f, -2.5f, 2.5f, 9f };
+        return lanes[Mathf.Clamp(index, 0, lanes.Length - 1)];
+    }
+
+    private static float IndividualPace(int index)
+    {
+        float[] pace = { 0.98f, 1f, 1.02f, 0.99f, 1.01f, 0.975f, 1.015f };
+        return pace[Mathf.Clamp(index, 0, pace.Length - 1)];
+    }
+
+    private static void ApplyBotAppearance(Transform botRoot, int index)
+    {
+        string[] heroNames = { "metarig6-11", "girl_supper", "racer 1" };
+        for (int i = 0; i < heroNames.Length; i++)
+        {
+            Transform hero = FindChildRecursive(botRoot, heroNames[i]);
+            if (hero != null) hero.gameObject.SetActive(i == index % heroNames.Length);
+        }
+
+        Transform board = FindChildRecursive(botRoot, "sup2_2");
+        if (board == null) return;
+        int[] colors = { 10, 4, 1, 6, 7, 8, 15 };
+        SupRunState.RecolorBoard(board.gameObject, colors[index % colors.Length]);
     }
 
     private static Transform FindDirectChild(Transform parent, string childName)
@@ -154,8 +247,7 @@ public class SupRunSession : MonoBehaviour
             return;
         }
 
-        if (finishRequested)
-            ResolveRun(true);
+        if (finishRequested) ResolveRun(true);
     }
 
     private void BeginDeathSequence()
@@ -210,8 +302,28 @@ public class SupRunSession : MonoBehaviour
         SupControlState.Reset();
         CaptureFinalTime();
 
-        if (success)
-            LastResult = SupRunState.RegisterSuccessfulFinish(Direction, FinalTime);
+        if (success && Mode == SupGameMode.TimeTrial)
+        {
+            LastResult = SupRaceState.RegisterTimeFinish(Direction, Difficulty,
+                CustomSettings, FinalTime, out bool raceUnlockedNow,
+                out bool nextDifficultyUnlockedNow);
+            RaceUnlockedNow = raceUnlockedNow;
+            NextDifficultyUnlockedNow = nextDifficultyUnlockedNow;
+        }
+        else if (success && Mode == SupGameMode.Race)
+        {
+            int finishedBeforePlayer = 0;
+            for (int i = 0; i < raceBots.Count; i++)
+            {
+                SupRaceBot bot = raceBots[i];
+                if (bot != null && bot.Finished && bot.FinishTime <= FinalTime + 0.0001f)
+                    finishedBeforePlayer++;
+            }
+            FinalPlace = Mathf.Clamp(finishedBeforePlayer + 1, 1, TotalRacers);
+            LastRaceResult = SupRaceState.RegisterRaceFinish(Direction, Difficulty,
+                CustomSettings, FinalPlace, TotalRacers, FinalTime);
+            NextDifficultyUnlockedNow = LastRaceResult.NextDifficultyUnlockedNow;
+        }
 
         EndGame endGame = FindObjectOfType<EndGame>();
         if (endGame == null)

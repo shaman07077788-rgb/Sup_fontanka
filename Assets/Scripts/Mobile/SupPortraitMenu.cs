@@ -30,6 +30,7 @@ public class SupPortraitMenu : MonoBehaviour
     private RectTransform boardPreviewArea;
     private ModelSelector heroSelector;
     private ModelSelector boardSelector;
+    private SupRunSetupMenu runSetupMenu;
     private PreviewTransform[] heroBaseTransforms;
     private PreviewTransform[] boardBaseTransforms;
     private Button forwardButton;
@@ -195,6 +196,9 @@ public class SupPortraitMenu : MonoBehaviour
         }
 
         BuildDirectionControls(characterMenu);
+        RectTransform runSetupPanel = CreateCleanPanel(null, "Panel (Run Setup) (Mobile)");
+        runSetupMenu = gameObject.AddComponent<SupRunSetupMenu>();
+        runSetupMenu.Build(menuCanvas, characterMenu, runSetupPanel, OpenRunSetup, CloseRunSetup);
 
         // Choice buttons have been moved to the portrait panel; hide their old landscape scroll views.
         ScrollRect[] scrollViews = characterMenu.GetComponentsInChildren<ScrollRect>(true);
@@ -322,12 +326,14 @@ public class SupPortraitMenu : MonoBehaviour
     private void SelectForward()
     {
         SupRunState.SelectDirection(SupRouteDirection.Forward);
+        SupRaceState.EnsureSelectionValid(SupRouteDirection.Forward);
         RefreshDirectionControls();
     }
 
     private void SelectReverse()
     {
         SupRunState.SelectDirection(SupRouteDirection.Reverse);
+        SupRaceState.EnsureSelectionValid(SupRouteDirection.Reverse);
         RefreshDirectionControls();
     }
 
@@ -347,6 +353,7 @@ public class SupPortraitMenu : MonoBehaviour
             : "Обратно: доплыви туда, чтобы открыть";
         directionInfo.text = forwardRecord + "\n" + reverseRecord
             + "\nКошелёк: " + SupRunState.Money;
+        if (runSetupMenu != null) runSetupMenu.Refresh();
     }
 
     private static void SetDirectionButtonState(Button button, bool selected, string text)
@@ -426,6 +433,20 @@ public class SupPortraitMenu : MonoBehaviour
         previewFitPending = true;
     }
 
+    private void OpenRunSetup()
+    {
+        if (runSetupMenu == null || runSetupMenu.Panel == null) return;
+        runSetupMenu.Refresh();
+        ShowOnly(runSetupMenu.Panel);
+    }
+
+    private void CloseRunSetup()
+    {
+        if (characterMenu == null) return;
+        ShowOnly(characterMenu);
+        RefreshDirectionControls();
+    }
+
     private void OpenSettings()
     {
         if (settingsMenu == null) return;
@@ -451,6 +472,8 @@ public class SupPortraitMenu : MonoBehaviour
         if (characterMenu != null) characterMenu.gameObject.SetActive(visiblePanel == characterMenu);
         if (settingsMenu != null) settingsMenu.gameObject.SetActive(visiblePanel == settingsMenu);
         if (aboutMenu != null) aboutMenu.gameObject.SetActive(visiblePanel == aboutMenu);
+        if (runSetupMenu != null && runSetupMenu.Panel != null)
+            runSetupMenu.Panel.gameObject.SetActive(visiblePanel == runSetupMenu.Panel);
     }
 
     private void ToggleSound()

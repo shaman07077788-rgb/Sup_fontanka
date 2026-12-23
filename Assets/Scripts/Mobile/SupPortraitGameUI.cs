@@ -15,6 +15,7 @@ public class SupPortraitGameUI : MonoBehaviour
     private Text staminaLabel;
     private Text timeLabel;
     private Text scoreLabel;
+    private Text raceLabel;
     private Text resultTitle;
     private Text resultStats;
     private GameObject pausePanel;
@@ -80,6 +81,10 @@ public class SupPortraitGameUI : MonoBehaviour
         scoreLabel = SupUiFactory.CreateLabel(root, "Score", "Счёт: 0", 34, Color.white,
             TextAnchor.MiddleCenter, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
             new Vector2(-220f, -175f), new Vector2(220f, -110f));
+        raceLabel = SupUiFactory.CreateLabel(root, "Race Place", "", 36, Color.white,
+            TextAnchor.MiddleCenter, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-480f, -225f), new Vector2(-35f, -125f));
+        raceLabel.gameObject.SetActive(false);
 
         Image pickupBackground = SupUiFactory.CreatePanel(root, "Pickup Reward",
             new Color(0.02f, 0.06f, 0.1f, 0.88f),
@@ -147,20 +152,23 @@ public class SupPortraitGameUI : MonoBehaviour
         resultTitle = SupUiFactory.CreateLabel(resultPanel.transform, "Result Title", "", 66,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
             new Vector2(-470f, 350f), new Vector2(470f, 500f));
-        resultStats = SupUiFactory.CreateLabel(resultPanel.transform, "Result Stats", "", 40,
+        resultStats = SupUiFactory.CreateLabel(resultPanel.transform, "Result Stats", "", 36,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-470f, 100f), new Vector2(470f, 340f));
+            new Vector2(-470f, 20f), new Vector2(470f, 340f));
+        resultStats.resizeTextForBestFit = true;
+        resultStats.resizeTextMinSize = 26;
+        resultStats.resizeTextMaxSize = 36;
         switchDirectionButton = SupUiFactory.CreateButton(resultPanel.transform, "Switch Direction",
             "ПЛЫТЬ ОБРАТНО", new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-390f, -40f), new Vector2(390f, 100f),
+            new Vector2(-390f, -120f), new Vector2(390f, 20f),
             new Color(0.03f, 0.58f, 0.75f, 0.98f), SwitchDirection);
         SupUiFactory.CreateButton(resultPanel.transform, "Restart", "ЕЩЁ РАЗ",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-390f, -200f), new Vector2(390f, -60f),
+            new Vector2(-390f, -280f), new Vector2(390f, -140f),
             new Color(0.03f, 0.72f, 0.48f, 0.98f), Restart);
         SupUiFactory.CreateButton(resultPanel.transform, "Menu", "В ГЛАВНОЕ МЕНЮ",
             new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-            new Vector2(-390f, -350f), new Vector2(390f, -210f),
+            new Vector2(-390f, -440f), new Vector2(390f, -300f),
             new Color(0.08f, 0.16f, 0.23f, 0.98f), ToMenu);
         resultPanel.SetActive(false);
     }
@@ -209,6 +217,13 @@ public class SupPortraitGameUI : MonoBehaviour
                 : "";
             scoreLabel.text = direction + "Счёт: " + score.score;
         }
+        if (raceLabel != null)
+        {
+            SupRunSession session = SupRunSession.Instance;
+            bool race = session != null && session.Mode == SupGameMode.Race;
+            raceLabel.gameObject.SetActive(race && !EndGame.HasEnded);
+            if (race) raceLabel.text = "МЕСТО\n" + session.CurrentPlace + "/" + session.TotalRacers;
+        }
 
         if (!resultShown && EndGame.HasEnded)
             ShowResult();
@@ -219,6 +234,7 @@ public class SupPortraitGameUI : MonoBehaviour
         resultShown = true;
         paused = false;
         if (pickupPanel != null) pickupPanel.SetActive(false);
+        if (raceLabel != null) raceLabel.gameObject.SetActive(false);
         pausePanel.SetActive(false);
         resultPanel.SetActive(true);
         SupControlState.Reset();
@@ -229,12 +245,56 @@ public class SupPortraitGameUI : MonoBehaviour
             ? session.FinalTime
             : (gameTime != null ? gameTime.PlayerTime : 0f);
         int points = score != null ? score.score : 0;
+        bool race = session != null && session.Mode == SupGameMode.Race;
+        string settingsName = session == null ? "" :
+            (session.CustomSettings ? "Своя настройка" : SupRaceState.DifficultyName(session.Difficulty));
 
         resultTitle.text = EndGame.Success ? "ФИНИШ!" : "ЗАПЛЫВ ОКОНЧЕН";
         resultTitle.color = EndGame.Success ? new Color(0.35f, 1f, 0.65f) : new Color(1f, 0.45f, 0.4f);
-        switchDirectionButton.gameObject.SetActive(EndGame.Success && session != null);
 
-        if (EndGame.Success && session != null && session.LastResult != null)
+        bool canSwitch = EndGame.Success && session != null;
+        if (canSwitch && direction == SupRouteDirection.Forward && !SupRunState.ReverseUnlocked)
+            canSwitch = false;
+        switchDirectionButton.gameObject.SetActive(canSwitch);
+
+        if (race)
+        {
+            if (EndGame.Success)
+            {
+                int place = session.FinalPlace;
+                resultTitle.text = place == 1 ? "ПОБЕДА!" : place + " МЕСТО";
+                string stats = SupRunState.DirectionCode(direction) + " • " +
+                    SupRunState.DirectionName(direction) +
+                    "\nГонка • " + settingsName +
+                    "\nМесто: " + place + " из " + session.TotalRacers +
+                    "\nВремя: " + time.ToString("0.00") + " с";
+
+                SupRaceResult result = session.LastRaceResult;
+                if (result != null)
+                {
+                    if (!result.HasPreviousBest) stats += "\nПервый результат сохранён";
+                    else if (result.IsNewBest) stats += "\nНовый лучший результат";
+                    else stats += "\nЛучший результат: " + result.PreviousBestPlace +
+                        " место • " + result.PreviousBestTime.ToString("0.00") + " с";
+                    if (result.NextDifficultyUnlockedNow) stats += "\nОткрыта следующая сложность";
+                }
+                if (session.CustomSettings) stats += "\nСтандартный прогресс не изменён";
+                else if (place != 1) stats += "\nДля следующего уровня нужно 1 место";
+                stats += "\nСчёт: " + points;
+                resultStats.text = stats;
+            }
+            else
+            {
+                resultTitle.text = "НЕ ФИНИШИРОВАЛ";
+                resultStats.text = SupRunState.DirectionCode(direction) + " • " +
+                    SupRunState.DirectionName(direction) +
+                    "\nГонка • " + settingsName +
+                    "\nВремя: " + time.ToString("0.00") + " с\nСчёт: " + points +
+                    (health != null && health.HP <= 0f ? "\nЗдоровье закончилось" : "") +
+                    "\nМесто не засчитано\nПрогресс и рекорды не изменены";
+            }
+        }
+        else if (EndGame.Success && session != null && session.LastResult != null)
         {
             SupRunResult result = session.LastResult;
             if (!result.HasPreviousBest) resultTitle.text = "ПЕРВЫЙ ФИНИШ";
@@ -242,6 +302,7 @@ public class SupPortraitGameUI : MonoBehaviour
 
             string stats = SupRunState.DirectionCode(direction) + " • " +
                 SupRunState.DirectionName(direction) +
+                "\nНа время • " + settingsName +
                 "\nВремя: " + time.ToString("0.00") + " с";
 
             if (result.HasPreviousBest)
@@ -259,9 +320,10 @@ public class SupPortraitGameUI : MonoBehaviour
                 stats += "\nПервый результат сохранён";
             }
 
-            if (result.ReverseUnlockedNow)
-                stats += "\nОткрыт обратный путь";
-
+            if (result.ReverseUnlockedNow) stats += "\nОткрыт обратный путь";
+            if (session.RaceUnlockedNow) stats += "\nОткрыта гонка с ботами";
+            if (session.NextDifficultyUnlockedNow) stats += "\nОткрыта следующая сложность времени";
+            if (session.CustomSettings) stats += "\nСтандартный прогресс не изменён";
             stats += "\nСчёт: " + points;
             resultStats.text = stats;
         }
@@ -269,9 +331,10 @@ public class SupPortraitGameUI : MonoBehaviour
         {
             resultStats.text = SupRunState.DirectionCode(direction) + " • " +
                 SupRunState.DirectionName(direction) +
+                "\nНа время" + (session != null ? " • " + settingsName : "") +
                 "\nВремя: " + time.ToString("0.00") + " с\nСчёт: " + points +
                 (health != null && health.HP <= 0f ? "\nЗдоровье закончилось" : "") +
-                "\nРекорды не изменены";
+                "\nПрогресс и рекорды не изменены";
         }
 
         Text switchLabel = switchDirectionButton.GetComponentInChildren<Text>();
@@ -304,7 +367,11 @@ public class SupPortraitGameUI : MonoBehaviour
         SupRouteDirection next = session.Direction == SupRouteDirection.Forward
             ? SupRouteDirection.Reverse
             : SupRouteDirection.Forward;
-        if (SupRunState.SelectDirection(next)) Restart();
+        if (SupRunState.SelectDirection(next))
+        {
+            SupRaceState.EnsureSelectionValid(next);
+            Restart();
+        }
     }
 
     private void Restart()

@@ -1,25 +1,38 @@
-using UnityEngine;
 using System.Collections;
+using UnityEngine;
 
 public class SinkBuoy : MonoBehaviour
 {
-    [SerializeField] private float sinkingSpeed = 2.0f; // Скорость потопления
+    [SerializeField] private float sinkingSpeed = 2.0f;
+
+    private bool isSinking;
 
     private void OnTriggerEnter(Collider other)
     {
-        //Debug.Log("SinkBuoy - OnTriggerEnter triggered with: " + other.gameObject.name);
-        if (other.CompareTag("Player"))
-        {
-            StartCoroutine(Sink());
-        }
+        if (isSinking || !other.CompareTag("Player")) return;
+
+        isSinking = true;
+
+        Floater floater = GetComponent<Floater>();
+        if (floater != null) floater.enabled = false;
+
+        SinkAndFloat sinkAndFloat = GetComponent<SinkAndFloat>();
+        if (sinkAndFloat != null) sinkAndFloat.enabled = false;
+
+        StartCoroutine(Sink());
     }
 
     private IEnumerator Sink()
     {
-        while (true)
+        float travelled = 0f;
+        while (travelled < 5f)
         {
-            transform.Translate(Vector3.down * sinkingSpeed * Time.deltaTime);
+            float step = Mathf.Min(sinkingSpeed * Time.deltaTime, 5f - travelled);
+            transform.Translate(Vector3.down * step);
+            travelled += step;
             yield return null;
         }
+
+        Destroy(gameObject);
     }
 }

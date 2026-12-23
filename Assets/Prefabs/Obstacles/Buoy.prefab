@@ -102,6 +102,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _damage: 0
   _score: 0
+  _staminaDamage: 5
+  _movementMultiplier: 0.7
+  _slowdownDuration: 0.5
+  _pushSpeed: 1.5
 --- !u!114 &3273245900839191193
 MonoBehaviour:
   m_ObjectHideFlags: 0

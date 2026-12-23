@@ -64,8 +64,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f480b9342507ea243a62036e023dada5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _damage: 5
+  _damage: 25
   _score: 1
+  _staminaDamage: 0
+  _movementMultiplier: 0.4
+  _slowdownDuration: 0.9
+  _pushSpeed: 3.5
 --- !u!114 &7935381143879057439
 MonoBehaviour:
   m_ObjectHideFlags: 0

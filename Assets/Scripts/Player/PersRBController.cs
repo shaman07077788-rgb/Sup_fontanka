@@ -19,6 +19,8 @@ public class PersRBController : MonoBehaviour
     private bool isKeyDown;
     private float h;
     private float v;
+    private float impactMovementMultiplier = 1f;
+    private float impactEndTime;
 
     public float Speed
     {
@@ -59,6 +61,26 @@ public class PersRBController : MonoBehaviour
         isKeyDown = Mathf.Abs(v) > 0.01f || Mathf.Abs(h) > 0.01f;
     }
 
+    public void ApplyObstacleImpact(float movementMultiplier, float duration, float pushSpeed, Vector3 sourcePosition)
+    {
+        float clampedMultiplier = Mathf.Clamp(movementMultiplier, 0.05f, 1f);
+        if (duration > 0f && clampedMultiplier < 1f)
+        {
+            impactMovementMultiplier = Time.time < impactEndTime
+                ? Mathf.Min(impactMovementMultiplier, clampedMultiplier)
+                : clampedMultiplier;
+            impactEndTime = Mathf.Max(impactEndTime, Time.time + duration);
+        }
+
+        if (pushSpeed <= 0f || rb == null) return;
+
+        Vector3 pushDirection = Vector3.ProjectOnPlane(transform.position - sourcePosition, Vector3.up);
+        if (pushDirection.sqrMagnitude < 0.001f)
+            pushDirection = transform.forward;
+
+        rb.AddForce(pushDirection.normalized * pushSpeed, ForceMode.VelocityChange);
+    }
+
     private void FixedUpdate()
     {
         if (EndGame.HasEnded ||
@@ -68,12 +90,18 @@ public class PersRBController : MonoBehaviour
         float rotation = h * mobileTurnSpeed * Time.fixedDeltaTime;
         rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, rotation, 0f));
 
+        if (Time.time >= impactEndTime)
+        {
+            impactEndTime = 0f;
+            impactMovementMultiplier = 1f;
+        }
+
         bool sprinting = stamina != null && stamina.IsSprinting;
-        float force = speed * (sprinting ? sprintForceMultiplier : 1f);
+        float force = speed * (sprinting ? sprintForceMultiplier : 1f) * impactMovementMultiplier;
         rb.AddForce(direction * force * -v, ForceMode.Force);
 
         Vector3 planarVelocity = Vector3.ProjectOnPlane(rb.velocity, Vector3.up);
-        float maxSpeed = sprinting ? maxSprintSpeed : maxForwardSpeed;
+        float maxSpeed = (sprinting ? maxSprintSpeed : maxForwardSpeed) * impactMovementMultiplier;
         if (planarVelocity.magnitude > maxSpeed)
         {
             Vector3 limited = planarVelocity.normalized * maxSpeed;

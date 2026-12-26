@@ -191,6 +191,11 @@ public class SupPortraitGameUI : MonoBehaviour
         activeInstance.pickupPanel.SetActive(true);
     }
 
+    public static void ShowRaceEvent(string message)
+    {
+        ShowPickupReward(message);
+    }
+
     private void Update()
     {
         if (pickupPanel != null && pickupPanel.activeSelf && Time.time >= pickupMessageEndTime)
@@ -266,6 +271,7 @@ public class SupPortraitGameUI : MonoBehaviour
                 string stats = SupRunState.DirectionCode(direction) + " • " +
                     SupRunState.DirectionName(direction) +
                     "\nГонка • " + settingsName +
+                    "\nПобедитель: " + session.RaceWinnerName +
                     "\nМесто: " + place + " из " + session.TotalRacers +
                     "\nВремя: " + time.ToString("0.00") + " с";
 

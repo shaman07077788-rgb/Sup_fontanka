@@ -12,8 +12,19 @@ public class WaterBottle : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (collected || !other.CompareTag("Player")) return;
+        if (collected) return;
 
+        SupRaceBot bot = other.GetComponentInParent<SupRaceBot>();
+        if (bot != null)
+        {
+            if (!bot.IsActiveRacer) return;
+            collected = true;
+            bot.AddStamina(staminaBoost);
+            Destroy(gameObject);
+            return;
+        }
+
+        if (!other.CompareTag("Player")) return;
         Stamina stamina = other.GetComponent<Stamina>();
         if (stamina == null) stamina = other.GetComponentInParent<Stamina>();
         if (stamina == null) return;

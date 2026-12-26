@@ -150,6 +150,13 @@ public class ObjectGenerator : MonoBehaviour
             return;
         }
 
+        ColaCan colaReward = obj.GetComponent<ColaCan>();
+        if (colaReward != null)
+        {
+            colaReward.Configure(objName == "cola_can" ? 35f : 20f);
+            return;
+        }
+
         SpeedBoostBottle speedReward = obj.GetComponent<SpeedBoostBottle>();
         if (speedReward == null) return;
         if (objName == "BoosterBottle") speedReward.Configure(1.5f, 4f);

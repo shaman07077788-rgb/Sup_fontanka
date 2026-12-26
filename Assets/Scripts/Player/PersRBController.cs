@@ -83,6 +83,11 @@ public class PersRBController : MonoBehaviour
         rb.AddForce(pushDirection.normalized * pushSpeed, ForceMode.VelocityChange);
     }
 
+    public void ApplyRacerContact(Vector3 sourcePosition, float pushSpeed)
+    {
+        ApplyObstacleImpact(0.85f, 0.45f, pushSpeed, sourcePosition);
+    }
+
     public void ApplySpeedBoost(float multiplier, float duration)
     {
         float clampedMultiplier = Mathf.Clamp(multiplier, 1f, 3f);

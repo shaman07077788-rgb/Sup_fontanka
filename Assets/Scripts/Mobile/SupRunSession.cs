@@ -15,6 +15,7 @@ public class SupRunSession : MonoBehaviour
     public SupRaceResult LastRaceResult { get; private set; }
     public float FinalTime { get; private set; }
     public int FinalPlace { get; private set; }
+    public string RaceWinnerName { get; private set; }
     public int TotalRacers => Mode == SupGameMode.Race ? raceBots.Count + 1 : 1;
     public bool RaceUnlockedNow { get; private set; }
     public bool NextDifficultyUnlockedNow { get; private set; }
@@ -26,7 +27,10 @@ public class SupRunSession : MonoBehaviour
     private readonly List<SupRaceBot> raceBots = new List<SupRaceBot>();
     private GameObject player;
     private Health playerHealth;
+    private PersRBController playerMovement;
+    private Rigidbody playerBody;
     private InGameTime gameTime;
+    private float nextPlayerRacerContact;
     private float startZ;
     private float finishZ;
     private bool finishRequested;
@@ -44,7 +48,8 @@ public class SupRunSession : MonoBehaviour
             for (int i = 0; i < raceBots.Count; i++)
             {
                 SupRaceBot bot = raceBots[i];
-                if (bot != null && (bot.Finished || bot.Progress > playerProgress + 0.0005f)) ahead++;
+                if (bot != null && !bot.Eliminated &&
+                    (bot.Finished || bot.Progress > playerProgress + 0.0005f)) ahead++;
             }
             return Mathf.Clamp(ahead + 1, 1, TotalRacers);
         }
@@ -62,6 +67,8 @@ public class SupRunSession : MonoBehaviour
         LastRaceResult = null;
         FinalTime = 0f;
         FinalPlace = 0;
+        RaceWinnerName = "";
+        nextPlayerRacerContact = 0f;
         RaceUnlockedNow = false;
         NextDifficultyUnlockedNow = false;
         SupControlState.Reset();
@@ -78,6 +85,8 @@ public class SupRunSession : MonoBehaviour
         if (player == null) return;
 
         playerHealth = player.GetComponent<Health>();
+        playerMovement = player.GetComponent<PersRBController>();
+        playerBody = player.GetComponent<Rigidbody>();
         ApplyAppearance(player.transform);
 
         if (Direction == SupRouteDirection.Forward) return;
@@ -169,7 +178,7 @@ public class SupRunSession : MonoBehaviour
             if (raceBot == null) raceBot = botObject.AddComponent<SupRaceBot>();
             float individualPace = IndividualPace(i);
             raceBot.Configure(this, directionSign, startZ, finishZ, lane,
-                8f * SupRaceState.BotSpeedMultiplier * individualPace);
+                8f * SupRaceState.BotSpeedMultiplier * individualPace, Difficulty, i);
             ApplyBotAppearance(botObject.transform, i);
             raceBots.Add(raceBot);
         }
@@ -221,6 +230,80 @@ public class SupRunSession : MonoBehaviour
             if (result != null) return result;
         }
         return null;
+    }
+
+    private void FixedUpdate()
+    {
+        if (Mode != SupGameMode.Race || resolved || deathSequenceStarted || EndGame.HasEnded) return;
+        ResolveBotContacts();
+        ResolvePlayerContacts();
+    }
+
+    private void ResolveBotContacts()
+    {
+        for (int i = 0; i < raceBots.Count; i++)
+        {
+            SupRaceBot first = raceBots[i];
+            if (first == null || !first.CanRacerContact) continue;
+            for (int j = i + 1; j < raceBots.Count; j++)
+            {
+                SupRaceBot second = raceBots[j];
+                if (second == null || !second.CanRacerContact) continue;
+                if (!HasRacerContact(first.Position, second.Position, out float side)) continue;
+
+                float speedDifference = (first.CurrentSpeed - second.CurrentSpeed) * 0.08f;
+                first.ApplyRacerContact(side, Mathf.Clamp(1.1f - speedDifference, 0.7f, 1.8f));
+                second.ApplyRacerContact(-side, Mathf.Clamp(1.1f + speedDifference, 0.7f, 1.8f));
+                break;
+            }
+        }
+    }
+
+    private void ResolvePlayerContacts()
+    {
+        if (player == null || playerMovement == null || Time.time < nextPlayerRacerContact) return;
+        for (int i = 0; i < raceBots.Count; i++)
+        {
+            SupRaceBot bot = raceBots[i];
+            if (bot == null || !bot.CanRacerContact) continue;
+            if (!HasRacerContact(player.transform.position, bot.Position, out float playerSide)) continue;
+
+            float playerSpeed = 8f;
+            if (playerBody != null)
+            {
+                Vector3 velocity = playerBody.velocity;
+                playerSpeed = Mathf.Sqrt(velocity.x * velocity.x + velocity.z * velocity.z);
+            }
+
+            float playerAdvantage = (playerSpeed - bot.CurrentSpeed) * 0.08f;
+            bot.ApplyRacerContact(-playerSide, Mathf.Clamp(1.3f + playerAdvantage, 0.8f, 2.3f));
+            playerMovement.ApplyRacerContact(bot.Position,
+                Mathf.Clamp(2f - playerAdvantage, 1.2f, 3.2f));
+            nextPlayerRacerContact = Time.time + 0.65f;
+            break;
+        }
+    }
+
+    private static bool HasRacerContact(Vector3 first, Vector3 second, out float side)
+    {
+        float deltaX = first.x - second.x;
+        float deltaZ = first.z - second.z;
+        side = Mathf.Abs(deltaX) > 0.05f ? Mathf.Sign(deltaX) :
+            (Mathf.Abs(deltaZ) > 0.01f ? Mathf.Sign(deltaZ) : 1f);
+        return Mathf.Abs(deltaX) <= 2f && Mathf.Abs(deltaZ) <= 2.4f &&
+            deltaX * deltaX + deltaZ * deltaZ <= 5.2f;
+    }
+
+    public void NotifyBotFinished(SupRaceBot bot)
+    {
+        if (bot == null || resolved) return;
+        SupPortraitGameUI.ShowRaceEvent(bot.DisplayName + " финишировал");
+    }
+
+    public void NotifyBotEliminated(SupRaceBot bot)
+    {
+        if (bot == null || resolved) return;
+        SupPortraitGameUI.ShowRaceEvent(bot.DisplayName + " выбыл");
     }
 
     public void RequestPlayerFinish(Collider other)
@@ -320,6 +403,7 @@ public class SupRunSession : MonoBehaviour
                     finishedBeforePlayer++;
             }
             FinalPlace = Mathf.Clamp(finishedBeforePlayer + 1, 1, TotalRacers);
+            RaceWinnerName = DetermineRaceWinner();
             LastRaceResult = SupRaceState.RegisterRaceFinish(Direction, Difficulty,
                 CustomSettings, FinalPlace, TotalRacers, FinalTime);
             NextDifficultyUnlockedNow = LastRaceResult.NextDifficultyUnlockedNow;
@@ -334,6 +418,20 @@ public class SupRunSession : MonoBehaviour
 
         if (success) endGame.GameComplete();
         else endGame.GameFail();
+    }
+
+    private string DetermineRaceWinner()
+    {
+        if (FinalPlace == 1) return "Игрок";
+        SupRaceBot winner = null;
+        for (int i = 0; i < raceBots.Count; i++)
+        {
+            SupRaceBot bot = raceBots[i];
+            if (bot == null || bot.Eliminated || !bot.Finished ||
+                bot.FinishTime > FinalTime + 0.0001f) continue;
+            if (winner == null || bot.FinishTime < winner.FinishTime) winner = bot;
+        }
+        return winner != null ? winner.DisplayName : "Соперник";
     }
 
     private void OnDestroy()

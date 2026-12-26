@@ -10,6 +10,16 @@ public class MoneySack : MonoBehaviour
     {
         if (collected) return;
 
+        SupRaceBot bot = other.GetComponentInParent<SupRaceBot>();
+        if (bot != null)
+        {
+            if (!bot.IsActiveRacer) return;
+            collected = true;
+            bot.CollectMoney(scoreBoost);
+            Destroy(gameObject);
+            return;
+        }
+
         Score playerScore = other.GetComponentInParent<Score>();
         if (playerScore == null || !playerScore.gameObject.CompareTag("Player")) return;
 

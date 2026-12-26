@@ -14,8 +14,19 @@ public class SpeedBoostBottle : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (collected || !other.CompareTag("Player")) return;
+        if (collected) return;
 
+        SupRaceBot bot = other.GetComponentInParent<SupRaceBot>();
+        if (bot != null)
+        {
+            if (!bot.IsActiveRacer) return;
+            collected = true;
+            bot.ApplySpeedBoost(speedMultiplier, boostDuration);
+            Destroy(gameObject);
+            return;
+        }
+
+        if (!other.CompareTag("Player")) return;
         PersRBController controller = other.GetComponent<PersRBController>();
         if (controller == null) controller = other.GetComponentInParent<PersRBController>();
         if (controller == null) return;

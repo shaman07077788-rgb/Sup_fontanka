@@ -11,14 +11,20 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     [SerializeField] private float waterLengthEnd = -750.0f;
     [SerializeField] private float waterPosX = 0.0f;
 
+    private const int HiddenSpawnAttempts = 10;
+    private const float MinimumReactionSeconds = 3.5f;
+    private const float MaximumPlayerSpeed = 30f;
+
     private void Start()
     {
-        if (player == null)
-        {
-            GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
-            if (playerObject != null) player = playerObject.transform;
-        }
+        ResolveScenePlayer();
         StartCoroutine(SpawnShipsAndJetSkis());
+    }
+
+    private void ResolveScenePlayer()
+    {
+        GameObject playerObject = GameObject.FindGameObjectWithTag("Player");
+        if (playerObject != null) player = playerObject.transform;
     }
 
     private IEnumerator SpawnShipsAndJetSkis()
@@ -35,6 +41,9 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     {
         if (shipsAndJetSkis == null || shipsAndJetSkis.Length == 0) return;
 
+        Camera mainCamera = Camera.main;
+        if (mainCamera == null) return;
+
         int randomIndex = Random.Range(0, shipsAndJetSkis.Length);
         GameObject selectedObject = shipsAndJetSkis[randomIndex];
         if (selectedObject == null) return;
@@ -47,23 +56,132 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
             ? Mathf.Min(waterLengthStart, waterLengthEnd)
             : Mathf.Max(waterLengthStart, waterLengthEnd);
         float remaining = (endZ - referenceZ) * directionSign;
-        if (remaining < 85f) return;
+        float movementSpeed = GetTrafficSpeed(selectedObject.name) *
+            SupRaceState.TrafficSpeedMultiplier;
+        float nearDistance = Mathf.Max(70f,
+            MinimumReactionSeconds * (MaximumPlayerSpeed + movementSpeed));
+        if (remaining < nearDistance + 10f) return;
 
         float farDistance = Mathf.Min(220f, remaining - 10f);
-        float nearZ = referenceZ + directionSign * 70f;
+        if (farDistance < nearDistance) return;
+        float nearZ = referenceZ + directionSign * nearDistance;
         float farZ = referenceZ + directionSign * farDistance;
+        Quaternion spawnRotation = Quaternion.Euler(0f, directionSign > 0 ? 180f : 0f, 0f);
+        Vector3 initialPosition = new Vector3(waterPosX, transform.position.y,
+            referenceZ + directionSign * farDistance);
 
-        Vector3 randomPosition = new Vector3(
-            Random.Range(waterPosX - waterWidth / 2f, waterPosX + waterWidth / 2f),
-            transform.position.y,
-            Random.Range(Mathf.Min(nearZ, farZ), Mathf.Max(nearZ, farZ)));
+        GameObject newShip = Instantiate(selectedObject, initialPosition, spawnRotation, transform);
+        newShip.SetActive(false);
+        Renderer[] renderers = newShip.GetComponentsInChildren<Renderer>(true);
+        Plane[] frustumPlanes = GeometryUtility.CalculateFrustumPlanes(mainCamera);
+        bool hiddenPositionFound = false;
 
-        GameObject newShip = Instantiate(selectedObject, randomPosition, Quaternion.identity, transform);
+        for (int attempt = 0; attempt < HiddenSpawnAttempts; attempt++)
+        {
+            Vector3 candidatePosition = new Vector3(
+                Random.Range(waterPosX - waterWidth / 2f, waterPosX + waterWidth / 2f),
+                transform.position.y,
+                Random.Range(Mathf.Min(nearZ, farZ), Mathf.Max(nearZ, farZ)));
+            newShip.transform.SetPositionAndRotation(candidatePosition, spawnRotation);
+
+            if (!TryGetCombinedBounds(renderers, out Bounds bounds)) continue;
+            float nearestZ = directionSign < 0
+                ? bounds.center.z + bounds.extents.z
+                : bounds.center.z - bounds.extents.z;
+            float nearestDistance = (nearestZ - referenceZ) * directionSign;
+            if (nearestDistance < MinimumReactionSeconds *
+                (MaximumPlayerSpeed + movementSpeed)) continue;
+            if (!IsHiddenFromCamera(mainCamera, frustumPlanes, bounds)) continue;
+
+            hiddenPositionFound = true;
+            break;
+        }
+
+        if (!hiddenPositionFound)
+        {
+            Destroy(newShip);
+            return;
+        }
+
+        newShip.SetActive(true);
         SupOncomingTraffic traffic = newShip.GetComponent<SupOncomingTraffic>();
         if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
-        traffic.Configure(GetTrafficSpeed(selectedObject.name) *
-            SupRaceState.TrafficSpeedMultiplier, directionSign, player);
+        traffic.Configure(movementSpeed, directionSign, player);
         ApplyShipColor(newShip);
+    }
+
+    private static bool TryGetCombinedBounds(Renderer[] renderers, out Bounds bounds)
+    {
+        bounds = new Bounds();
+        bool found = false;
+        foreach (Renderer rend in renderers)
+        {
+            if (rend == null) continue;
+            Bounds localBounds = rend.localBounds;
+            Vector3 min = localBounds.center - localBounds.extents;
+            Vector3 max = localBounds.center + localBounds.extents;
+            Matrix4x4 localToWorld = rend.localToWorldMatrix;
+            for (int x = 0; x <= 1; x++)
+            {
+                for (int y = 0; y <= 1; y++)
+                {
+                    for (int z = 0; z <= 1; z++)
+                    {
+                        Vector3 worldPoint = localToWorld.MultiplyPoint3x4(new Vector3(
+                            x == 0 ? min.x : max.x,
+                            y == 0 ? min.y : max.y,
+                            z == 0 ? min.z : max.z));
+                        Bounds pointBounds = new Bounds(worldPoint, Vector3.zero);
+                        if (!found)
+                        {
+                            bounds = pointBounds;
+                            found = true;
+                        }
+                        else bounds.Encapsulate(pointBounds);
+                    }
+                }
+            }
+        }
+        return found;
+    }
+
+    private static bool IsHiddenFromCamera(Camera camera, Plane[] frustumPlanes, Bounds bounds)
+    {
+        if (!GeometryUtility.TestPlanesAABB(frustumPlanes, bounds)) return true;
+        if (HasLineOfSight(camera, bounds.center)) return false;
+
+        Vector3 extents = bounds.extents;
+        for (int x = -1; x <= 1; x++)
+        {
+            for (int y = -1; y <= 1; y++)
+            {
+                for (int z = -1; z <= 1; z++)
+                {
+                    int nonZeroAxes = 0;
+                    if (x != 0) nonZeroAxes++;
+                    if (y != 0) nonZeroAxes++;
+                    if (z != 0) nonZeroAxes++;
+                    if (nonZeroAxes == 0) continue;
+
+                    Vector3 sample = bounds.center + new Vector3(
+                        extents.x * x, extents.y * y, extents.z * z);
+                    if (HasLineOfSight(camera, sample)) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool HasLineOfSight(Camera camera, Vector3 target)
+    {
+        Vector3 delta = target - camera.transform.position;
+        float distance = delta.magnitude;
+        if (distance < 0.01f) return true;
+
+        float rayDistance = Mathf.Max(0.01f, distance - 1f);
+        bool occluded = Physics.Raycast(camera.transform.position, delta / distance,
+            rayDistance, ~0, QueryTriggerInteraction.Ignore);
+        return !occluded;
     }
 
     private static float GetTrafficSpeed(string objectName)

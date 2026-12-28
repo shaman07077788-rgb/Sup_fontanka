@@ -30,8 +30,16 @@ public class WaterBottle : MonoBehaviour
         if (stamina == null) return;
 
         collected = true;
+        float previousStamina = stamina.SP;
         stamina.AddStamina(staminaBoost);
-        SupPortraitGameUI.ShowPickupReward("+" + Mathf.RoundToInt(staminaBoost) + " SP");
+        float restored = Mathf.Max(0f, stamina.SP - previousStamina);
+
+        string message = "СИЛЫ НЕ ИЗМЕНИЛИСЬ";
+        if (previousStamina >= stamina.MaxSP - 0.01f)
+            message = "СИЛЫ УЖЕ ПОЛНЫ";
+        else if (restored > 0.01f)
+            message = "+" + restored.ToString("0.#").Replace('.', ',') + " SP";
+        SupPortraitGameUI.ShowPickupReward(message);
         Destroy(gameObject);
     }
 }

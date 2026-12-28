@@ -29,6 +29,8 @@ public class MoneySack : MonoBehaviour
 
         EnvironmentAudioController audio = other.GetComponentInParent<EnvironmentAudioController>();
         if (audio != null) audio.MoneySack();
+        SupPortraitGameUI.ShowPickupReward(
+            "+" + scoreBoost + " МОНЕТ • +" + scoreBoost + " ОЧКОВ");
         Destroy(gameObject);
     }
 }

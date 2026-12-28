@@ -37,21 +37,27 @@ public class Damageable : MonoBehaviour
 
         // One physical item produces one contact effect, even with trigger and solid colliders.
         if (health == null) health = GetComponent<Health>();
+        if (stamina == null) stamina = GetComponent<Stamina>();
+        if (movement == null) movement = GetComponent<PersRBController>();
+
+        float previousHealth = health != null ? health.HP : 0f;
+        float previousStamina = stamina != null ? stamina.SP : 0f;
+        bool damageEventUsed = false;
+
         if (obstacle.Damage > 0f)
         {
             if (health != null)
                 health.GetDamage(obstacle.Damage);
-            else
-                DamageGot?.Invoke(obstacle.Damage);
+            else if (DamageGot != null)
+            {
+                DamageGot.Invoke(obstacle.Damage);
+                damageEventUsed = true;
+            }
         }
 
-        if (obstacle.StaminaDamage > 0f)
-        {
-            if (stamina == null) stamina = GetComponent<Stamina>();
-            if (stamina != null) stamina.LoseStamina(obstacle.StaminaDamage);
-        }
+        if (obstacle.StaminaDamage > 0f && stamina != null)
+            stamina.LoseStamina(obstacle.StaminaDamage);
 
-        if (movement == null) movement = GetComponent<PersRBController>();
         if (movement != null)
         {
             movement.ApplyObstacleImpact(
@@ -60,5 +66,26 @@ public class Damageable : MonoBehaviour
                 obstacle.PushSpeed,
                 obstacle.transform.position);
         }
+
+        List<string> effects = new List<string>();
+        float healthLoss = health != null
+            ? Mathf.Max(0f, previousHealth - health.HP)
+            : (damageEventUsed ? obstacle.Damage : 0f);
+        float staminaLoss = stamina != null
+            ? Mathf.Max(0f, previousStamina - stamina.SP)
+            : 0f;
+
+        if (healthLoss > 0.01f)
+            effects.Add("−" + healthLoss.ToString("0.#").Replace('.', ',') + " HP");
+        if (staminaLoss > 0.01f)
+            effects.Add("−" + staminaLoss.ToString("0.#").Replace('.', ',') + " SP");
+        if (movement != null && obstacle.SlowdownDuration > 0f && obstacle.MovementMultiplier < 1f)
+            effects.Add("ЗАМЕДЛЕНИЕ " +
+                obstacle.SlowdownDuration.ToString("0.#").Replace('.', ',') + " С");
+        if (effects.Count == 0 && movement != null && obstacle.PushSpeed > 0f)
+            effects.Add("ТОЛЧОК");
+
+        if (effects.Count > 0)
+            SupPortraitGameUI.ShowPickupReward(string.Join(" • ", effects.ToArray()));
     }
 }

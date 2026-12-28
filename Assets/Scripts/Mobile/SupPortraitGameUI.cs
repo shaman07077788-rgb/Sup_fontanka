@@ -183,7 +183,7 @@ public class SupPortraitGameUI : MonoBehaviour
 
     public static void ShowPickupReward(string message)
     {
-        if (activeInstance == null || activeInstance.pickupPanel == null ||
+        if (activeInstance == null || activeInstance.resultShown || activeInstance.pickupPanel == null ||
             activeInstance.pickupLabel == null || string.IsNullOrEmpty(message)) return;
 
         activeInstance.pickupLabel.text = message;
@@ -193,6 +193,9 @@ public class SupPortraitGameUI : MonoBehaviour
 
     public static void ShowRaceEvent(string message)
     {
+        // A race event must not immediately hide the result of the player's own contact.
+        if (activeInstance != null && activeInstance.pickupPanel != null &&
+            activeInstance.pickupPanel.activeSelf) return;
         ShowPickupReward(message);
     }
 

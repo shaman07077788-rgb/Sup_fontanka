@@ -7,6 +7,9 @@ using TMPro;
 
 public class GameSettings : MonoBehaviour
 {
+    private const string PortraitSoundKey = "SUP.Settings.SoundEnabled.v1";
+    private const string AudioDefaultsKey = "SUP.Settings.AudioDefaults.v1";
+
     [SerializeField] private Toggle soundToggle;
     [SerializeField] private Toggle fullScreenToggle;
     [SerializeField] private TMP_Dropdown dropdown;    
@@ -39,9 +42,9 @@ public class GameSettings : MonoBehaviour
 
     void Start()
     {
-        mainAM.SetFloat("masterVolume", Mathf.Log10(mainAudioVolume) * VolCoeff);
-        musicAM.SetFloat("musicVolume", Mathf.Log10(musicAudioVolume) * VolCoeff);
-        soundAM.SetFloat("soundVolume", Mathf.Log10(soundAudioVolume) * VolCoeff);
+        SetMixerVolume(mainAM, "masterVolume", mainAudioVolume);
+        SetMixerVolume(musicAM, "musicVolume", musicAudioVolume);
+        SetMixerVolume(soundAM, "soundVolume", soundAudioVolume);
         QualitySettings.SetQualityLevel(qualityValue);
         AudioListener.pause = !soundOnValue;
         Screen.fullScreen = fullScreenValue;
@@ -93,8 +96,10 @@ public class GameSettings : MonoBehaviour
 
     public void SaveTogglesValues()
     {
+        soundOnValue = !AudioListener.pause;
         PlayerPrefs.SetInt("FullScreenValue", fullScreenValue ? 1 : 0);
         PlayerPrefs.SetInt("SoundOnValue", soundOnValue ? 1 : 0);
+        PlayerPrefs.SetInt(PortraitSoundKey, soundOnValue ? 1 : 0);
         Debug.Log("saved toggles " + fullScreenValue + ' ' + soundOnValue);
     }
 
@@ -113,12 +118,28 @@ public class GameSettings : MonoBehaviour
     // Загрузка настроек
     void OnEnable()
     {
-        mainAudioVolume = PlayerPrefs.GetFloat("SliderMainValue");
-        musicAudioVolume = PlayerPrefs.GetFloat("SliderMusicValue");
-        soundAudioVolume = PlayerPrefs.GetFloat("SliderSoundValue");
+        bool restoreAudioDefaults = PlayerPrefs.GetInt(AudioDefaultsKey, 0) == 0;
+        mainAudioVolume = PlayerPrefs.GetFloat("SliderMainValue", 1f);
+        musicAudioVolume = PlayerPrefs.GetFloat("SliderMusicValue", 1f);
+        soundAudioVolume = PlayerPrefs.GetFloat("SliderSoundValue", 1f);
         qualityValue = PlayerPrefs.GetInt("DropdownValue");
-        soundOnValue = PlayerPrefs.GetInt("SoundOnValue") == 1;
+        soundOnValue = PlayerPrefs.HasKey(PortraitSoundKey)
+            ? PlayerPrefs.GetInt(PortraitSoundKey, 1) == 1
+            : PlayerPrefs.GetInt("SoundOnValue", 1) == 1;
         fullScreenValue = PlayerPrefs.GetInt("FullScreenValue") == 1;
+
+        // Older versions saved zero volume and sound-off on a fresh install. Repair that once.
+        if (restoreAudioDefaults)
+        {
+            mainAudioVolume = RestoreAudibleDefault(mainAudioVolume);
+            musicAudioVolume = RestoreAudibleDefault(musicAudioVolume);
+            soundAudioVolume = RestoreAudibleDefault(soundAudioVolume);
+            PlayerPrefs.SetFloat("SliderMainValue", mainAudioVolume);
+            PlayerPrefs.SetFloat("SliderMusicValue", musicAudioVolume);
+            PlayerPrefs.SetFloat("SliderSoundValue", soundAudioVolume);
+            PlayerPrefs.SetInt(AudioDefaultsKey, 1);
+            PlayerPrefs.Save();
+        }
 
         sliderMain.value = mainAudioVolume;
         sliderMusic.value = musicAudioVolume;
@@ -142,19 +163,34 @@ public class GameSettings : MonoBehaviour
 
     // Управление громкостью слайдерами
     void MainAudioVolume (float sliderValue) {
-        mainAM.SetFloat("masterVolume", Mathf.Log10(sliderValue) * VolCoeff);
+        SetMixerVolume(mainAM, "masterVolume", sliderValue);
         mainAudioVolume = sliderValue;
     }
 
     void MusicAudioVolume(float sliderValue)
     {
-        musicAM.SetFloat("musicVolume", Mathf.Log10(sliderValue) * VolCoeff);
+        SetMixerVolume(musicAM, "musicVolume", sliderValue);
         musicAudioVolume = sliderValue;
     }
 
     void SoundAudioVolume(float sliderValue)
     {
-        soundAM.SetFloat("soundVolume", Mathf.Log10(sliderValue) * VolCoeff);
+        SetMixerVolume(soundAM, "soundVolume", sliderValue);
         soundAudioVolume = sliderValue;
+    }
+
+    private static float RestoreAudibleDefault(float value)
+    {
+        return value > 0.0001f ? Mathf.Clamp01(value) : 1f;
+    }
+
+    private void SetMixerVolume(AudioMixer mixer, string parameter, float value)
+    {
+        if (mixer == null) return;
+        float normalized = Mathf.Clamp01(value);
+        float decibels = normalized <= 0.0001f
+            ? -80f
+            : Mathf.Log10(normalized) * VolCoeff;
+        mixer.SetFloat(parameter, decibels);
     }
 }

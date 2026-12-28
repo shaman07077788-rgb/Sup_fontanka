@@ -108,6 +108,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
         traffic.Configure(movementSpeed, directionSign, player);
         ApplyShipColor(newShip);
+        ConfigureAudio(newShip);
     }
 
     private static bool TryGetCombinedBounds(Renderer[] renderers, out Bounds bounds)
@@ -193,6 +194,35 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         if (value.Contains("fisherboat")) return 6.5f;
         if (value.Contains("oldrowboat")) return 3.5f;
         return 7f;
+    }
+
+    private static void ConfigureAudio(GameObject ship)
+    {
+        AudioSource source = ship.GetComponent<AudioSource>();
+        if (source == null) return;
+
+        string objectName = ship.name.ToLowerInvariant();
+        bool isJetSki = objectName.Contains("hidr") || objectName.Contains("jetski");
+        if (source.clip == null)
+        {
+            string clipPath = isJetSki
+                ? "Audio/Sounds/Boats/Hydrocycle-001"
+                : (objectName.Contains("motoboat") || objectName.Contains("oldrowboat")
+                    ? "Audio/Sounds/Boats/water-boat"
+                    : "Audio/Sounds/Boats/boat-medium");
+            source.clip = Resources.Load<AudioClip>(clipPath);
+        }
+
+        if (source.clip == null) return;
+        source.playOnAwake = false;
+        source.loop = true;
+        source.spatialBlend = 1f;
+        source.rolloffMode = AudioRolloffMode.Linear;
+        source.minDistance = 5f;
+        source.maxDistance = 70f;
+        source.dopplerLevel = 0f;
+        source.volume = isJetSki ? 0.45f : 0.55f;
+        if (!source.isPlaying) source.Play();
     }
 
     private static void ApplyShipColor(GameObject ship)

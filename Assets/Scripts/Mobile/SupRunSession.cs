@@ -199,16 +199,124 @@ public class SupRunSession : MonoBehaviour
     private static void ApplyBotAppearance(Transform botRoot, int index)
     {
         string[] heroNames = { "metarig6-11", "girl_supper", "racer 1" };
+        int selectedHero = Mathf.Clamp(SupRunState.SelectedHero, 0, heroNames.Length - 1);
+        int firstAvailableHero = (selectedHero + 1) % heroNames.Length;
+        int secondAvailableHero = (selectedHero + 2) % heroNames.Length;
+        int heroIndex = index % 2 == 0 ? firstAvailableHero : secondAvailableHero;
+        Transform activeHero = null;
+
         for (int i = 0; i < heroNames.Length; i++)
         {
             Transform hero = FindChildRecursive(botRoot, heroNames[i]);
-            if (hero != null) hero.gameObject.SetActive(i == index % heroNames.Length);
+            if (hero == null) continue;
+            hero.gameObject.SetActive(i == heroIndex);
+            if (i == heroIndex) activeHero = hero;
         }
 
+        if (activeHero != null) RecolorBotCharacter(activeHero, heroIndex, index);
+
         Transform board = FindChildRecursive(botRoot, "sup2_2");
-        if (board == null) return;
-        int[] colors = { 10, 4, 1, 6, 7, 8, 15 };
-        SupRunState.RecolorBoard(board.gameObject, colors[index % colors.Length]);
+        if (board != null)
+            SupRunState.RecolorBoard(board.gameObject, BotBoardColorIndex(index));
+    }
+
+    private static void RecolorBotCharacter(Transform heroRoot, int heroIndex, int variant)
+    {
+        Color[] accentColors =
+        {
+            new Color(0.12f, 0.48f, 0.95f, 1f),
+            new Color(1f, 0.38f, 0.08f, 1f),
+            new Color(0.05f, 0.72f, 0.58f, 1f),
+            new Color(0.62f, 0.24f, 0.85f, 1f),
+            new Color(0.9f, 0.12f, 0.2f, 1f),
+            new Color(0.3f, 0.72f, 0.12f, 1f),
+            new Color(0.95f, 0.42f, 0.65f, 1f)
+        };
+        Color accent = accentColors[variant % accentColors.Length];
+
+        if (heroIndex == 0)
+        {
+            TintRenderer(FindChildRecursive(heroRoot, "Robo_metarig"), accent);
+            return;
+        }
+
+        if (heroIndex == 2)
+        {
+            RecolorMaleSuit(FindChildRecursive(heroRoot, "Ch20"), variant / 2);
+            return;
+        }
+
+        if (heroIndex != 1) return;
+
+        Color[] hairColors =
+        {
+            new Color(0.22f, 0.1f, 0.045f, 1f),
+            new Color(0.95f, 0.72f, 0.28f, 1f),
+            new Color(0.055f, 0.045f, 0.04f, 1f),
+            new Color(0.5f, 0.12f, 0.045f, 1f),
+            new Color(0.38f, 0.2f, 0.09f, 1f),
+            new Color(0.72f, 0.74f, 0.78f, 1f),
+            new Color(0.8f, 0.32f, 0.1f, 1f)
+        };
+        TintRenderer(FindChildRecursive(heroRoot, "Ch02_Cloth"), accent);
+        TintRenderer(FindChildRecursive(heroRoot, "Ch02_Sneakers"), accent);
+        TintRenderer(FindChildRecursive(heroRoot, "Ch02_Hair"),
+            hairColors[variant % hairColors.Length]);
+    }
+
+    private static void RecolorMaleSuit(Transform target, int variant)
+    {
+        if (target == null) return;
+        Renderer renderer = target.GetComponent<Renderer>();
+        if (renderer == null) return;
+
+        string[] textureNames = { "Blue", "Gold", "Violet", "Teal" };
+        string resourcePath = "BotSuits/Ch20_Suit_" +
+            textureNames[variant % textureNames.Length];
+        Texture2D suitTexture = Resources.Load<Texture2D>(resourcePath);
+        if (suitTexture == null)
+        {
+            Debug.LogWarning("SUP race: male suit texture was not found at " + resourcePath);
+            return;
+        }
+
+        Material[] materials = renderer.materials;
+        for (int i = 0; i < materials.Length; i++)
+        {
+            Material material = materials[i];
+            if (material != null && material.HasProperty("_MainTex"))
+                material.SetTexture("_MainTex", suitTexture);
+        }
+        renderer.materials = materials;
+    }
+
+    private static int BotBoardColorIndex(int botIndex)
+    {
+        int[] colors = { 10, 4, 1, 6, 7, 8, 15, 19 };
+        int selectedBoard = SupRunState.SelectedBoard;
+        int remaining = Mathf.Max(0, botIndex);
+        for (int i = 0; i < colors.Length; i++)
+        {
+            if (colors[i] == selectedBoard) continue;
+            if (remaining == 0) return colors[i];
+            remaining--;
+        }
+        return colors[Mathf.Max(0, botIndex) % colors.Length];
+    }
+
+    private static void TintRenderer(Transform target, Color color)
+    {
+        if (target == null) return;
+        Renderer renderer = target.GetComponent<Renderer>();
+        if (renderer == null) return;
+
+        Material[] materials = renderer.materials;
+        for (int i = 0; i < materials.Length; i++)
+        {
+            Material material = materials[i];
+            if (material != null && material.HasProperty("_Color")) material.color = color;
+        }
+        renderer.materials = materials;
     }
 
     private static Transform FindDirectChild(Transform parent, string childName)

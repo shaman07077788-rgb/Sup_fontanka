@@ -146,14 +146,16 @@ public class SupPortraitMenu : MonoBehaviour
     {
         PreparePanel(characterMenu);
         PrepareBackground(characterMenu);
+        float bottomInset = CalculateBottomInset(Screen.safeArea.yMin,
+            menuCanvas != null ? menuCanvas.scaleFactor : 1f);
 
         RectTransform oldTitle = FindRect(characterMenu, "Text (TMP) (Team)");
         if (oldTitle != null) oldTitle.gameObject.SetActive(false);
 
-        NormalizeButton(PlaceButton(characterMenu, "StartPressed", new Vector2(0f, 240f),
-            new Vector2(800f, 130f)));
-        Button back = PlaceButton(characterMenu, "BackPressed", new Vector2(0f, 70f),
-            new Vector2(800f, 110f));
+        NormalizeButton(PlaceButton(characterMenu, "StartPressed",
+            new Vector2(0f, bottomInset + 205f), new Vector2(800f, 130f)));
+        Button back = PlaceButton(characterMenu, "BackPressed",
+            new Vector2(0f, bottomInset + 55f), new Vector2(800f, 110f));
         ReplaceAction(back, ReturnToMain);
         NormalizeButton(back);
 
@@ -179,7 +181,8 @@ public class SupPortraitMenu : MonoBehaviour
             heroSelector.SelectCharacter(SupRunState.SelectedHero);
             ConfigureHeroPreview(heroSelector);
             heroBaseTransforms = CaptureBaseTransforms(heroSelector);
-            PlaceChoiceButtons(heroSelector, 810f, null, true, choiceLabelTemplate);
+            PlaceChoiceButtons(heroSelector, bottomInset + 875f,
+                new[] { "Робот", "Девушка", "Мужчина" }, true, choiceLabelTemplate);
         }
 
         if (boardSelector != null)
@@ -190,15 +193,16 @@ public class SupPortraitMenu : MonoBehaviour
             boardSelector.SelectCharacter(SupRunState.SelectedBoard);
             ConfigureBoardPreview(boardSelector);
             boardBaseTransforms = CaptureBaseTransforms(boardSelector);
-            PlaceChoiceButtons(boardSelector, 605f, null, false, choiceLabelTemplate, true);
-            BuildBoardPaging(characterMenu);
+            PlaceChoiceButtons(boardSelector, bottomInset + 640f, null, false, choiceLabelTemplate, true);
+            BuildBoardPaging(characterMenu, bottomInset);
             UpdateBoardChoicePage();
         }
 
         BuildDirectionControls(characterMenu);
         RectTransform runSetupPanel = CreateCleanPanel(null, "Panel (Run Setup) (Mobile)");
         runSetupMenu = gameObject.AddComponent<SupRunSetupMenu>();
-        runSetupMenu.Build(menuCanvas, characterMenu, runSetupPanel, OpenRunSetup, CloseRunSetup);
+        runSetupMenu.Build(menuCanvas, characterMenu, runSetupPanel, OpenRunSetup, CloseRunSetup,
+            bottomInset);
 
         // Choice buttons have been moved to the portrait panel; hide their old landscape scroll views.
         ScrollRect[] scrollViews = characterMenu.GetComponentsInChildren<ScrollRect>(true);
@@ -235,24 +239,30 @@ public class SupPortraitMenu : MonoBehaviour
         RefreshDirectionControls();
     }
 
-    private void BuildBoardPaging(RectTransform panel)
+    private void BuildBoardPaging(RectTransform panel, float bottomInset)
     {
         boardPreviousButton = SupUiFactory.CreateButton(panel, "Board Colors Previous", "‹",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-520f, 440f), new Vector2(-430f, 580f),
+            new Vector2(-520f, bottomInset + 490f), new Vector2(-430f, bottomInset + 630f),
             Color.white, delegate { ChangeBoardPage(-1); });
         boardNextButton = SupUiFactory.CreateButton(panel, "Board Colors Next", "›",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(430f, 440f), new Vector2(520f, 580f),
+            new Vector2(430f, bottomInset + 490f), new Vector2(520f, bottomInset + 630f),
             Color.white, delegate { ChangeBoardPage(1); });
 
         SupUiFactory.CreatePanel(panel, "Board Page Info Background",
             new Color(0.025f, 0.06f, 0.1f, 0.82f),
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-350f, 686f), new Vector2(350f, 731f));
+            new Vector2(-350f, bottomInset + 725f), new Vector2(350f, bottomInset + 770f));
         boardPageInfo = SupUiFactory.CreateLabel(panel, "Board Page Info", "", 28,
             Color.white, TextAnchor.MiddleCenter, new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-340f, 688f), new Vector2(340f, 729f));
+            new Vector2(-340f, bottomInset + 727f), new Vector2(340f, bottomInset + 768f));
+    }
+
+    private static float CalculateBottomInset(float safeAreaBottomPixels, float canvasScale)
+    {
+        float scale = canvasScale > 0.0001f ? canvasScale : 1f;
+        return 24f + Mathf.Max(0f, safeAreaBottomPixels) / scale;
     }
 
     private void ChangeBoardPage(int delta)
@@ -979,8 +989,9 @@ public class SupPortraitMenu : MonoBehaviour
             rect.anchorMax = new Vector2(0.5f, 0f);
             rect.pivot = new Vector2(0.5f, 0.5f);
             float columnSpacing = twoRows ? 280f : 310f;
-            rect.anchoredPosition = new Vector2((column - 1) * columnSpacing, y - row * 190f);
-            rect.sizeDelta = twoRows ? new Vector2(250f, 150f) : new Vector2(280f, 150f);
+            float rowSpacing = twoRows ? 155f : 0f;
+            rect.anchoredPosition = new Vector2((column - 1) * columnSpacing, y - row * rowSpacing);
+            rect.sizeDelta = twoRows ? new Vector2(250f, 130f) : new Vector2(280f, 150f);
             rect.localScale = Vector3.one;
             button.interactable = true;
             button.gameObject.SetActive(true);
@@ -1010,7 +1021,7 @@ public class SupPortraitMenu : MonoBehaviour
             {
                 image.color = Color.white;
                 image.preserveAspect = true;
-                SupUiFactory.SetRect(rect, new Vector2(0.08f, 0.30f),
+                SupUiFactory.SetRect(rect, new Vector2(0.08f, 0.38f),
                     new Vector2(0.92f, 0.96f), Vector2.zero, Vector2.zero);
             }
             else
@@ -1019,8 +1030,8 @@ public class SupPortraitMenu : MonoBehaviour
                 image.type = Image.Type.Simple;
                 image.preserveAspect = false;
                 image.color = SupRunState.BoardColor(index);
-                SupUiFactory.SetRect(rect, new Vector2(0.32f, 0.58f),
-                    new Vector2(0.68f, 0.92f), Vector2.zero, Vector2.zero);
+                SupUiFactory.SetRect(rect, new Vector2(0.32f, 0.62f),
+                    new Vector2(0.68f, 0.94f), Vector2.zero, Vector2.zero);
             }
         }
     }
@@ -1071,8 +1082,8 @@ public class SupPortraitMenu : MonoBehaviour
         rect.anchorMin = new Vector2(0f, 0f);
         rect.anchorMax = new Vector2(1f, 0f);
         rect.pivot = new Vector2(0.5f, 0f);
-        rect.offsetMin = new Vector2(8f, 8f);
-        rect.offsetMax = new Vector2(-8f, compact ? 82f : 58f);
+        rect.offsetMin = new Vector2(8f, 6f);
+        rect.offsetMax = new Vector2(-8f, compact ? 80f : 52f);
         rect.localScale = Vector3.one;
     }
 

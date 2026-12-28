@@ -17,12 +17,13 @@ public class SupRunSetupMenu : MonoBehaviour
     public RectTransform Panel => panel;
 
     public void Build(Canvas menuCanvas, RectTransform characterPanel,
-        RectTransform setupPanel, UnityAction open, UnityAction close)
+        RectTransform setupPanel, UnityAction open, UnityAction close, float bottomInset)
     {
         panel = setupPanel;
         summaryButton = SupUiFactory.CreateButton(characterPanel, "Run Mode Setup", "",
             new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
-            new Vector2(-400f, 340f), new Vector2(400f, 435f), Color.white, open);
+            new Vector2(-400f, bottomInset + 300f), new Vector2(400f, bottomInset + 390f),
+            Color.white, open);
 
         CreateHeading(panel, "РЕЖИМ И СЛОЖНОСТЬ");
         timeButton = CreateCenterButton(panel, "Time Mode", "НА ВРЕМЯ",

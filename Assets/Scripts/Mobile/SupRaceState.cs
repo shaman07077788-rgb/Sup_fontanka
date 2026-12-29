@@ -36,6 +36,9 @@ public static class SupRaceState
 {
     private const string ProgressPrefix = "SUP.RaceProgress.v1.";
     private const string CustomPrefix = "SUP.CustomRun.v1.";
+    private const string CampaignProgressKey = "SUP.Campaign.CompletedStages.v1";
+
+    public const int CampaignStageCount = 12;
 
     private static SupGameMode selectedMode = SupGameMode.TimeTrial;
     private static SupDifficulty selectedDifficulty = SupDifficulty.Easy;
@@ -46,27 +49,84 @@ public static class SupRaceState
     public static SupDifficulty SelectedDifficulty => selectedDifficulty;
     public static bool UseCustomSettings => selectedMode == SupGameMode.Race ? raceCustom : timeCustom;
 
-    public static void ResetSelection()
+    // One saved integer is the contiguous number of successfully completed mandatory stages.
+    public static int CompletedStages
     {
-        selectedMode = SupGameMode.TimeTrial;
-        selectedDifficulty = SupDifficulty.Easy;
+        get
+        {
+            EnsureCampaignMigration();
+            return Mathf.Clamp(PlayerPrefs.GetInt(CampaignProgressKey, 0), 0, CampaignStageCount);
+        }
+    }
+
+    public static bool IsCampaignComplete => CompletedStages >= CampaignStageCount;
+    public static bool CustomUnlocked => IsCampaignComplete;
+    public static int CurrentStageIndex => Mathf.Min(CompletedStages, CampaignStageCount - 1);
+    public static SupGameMode CurrentMode => StageMode(CurrentStageIndex);
+    public static SupDifficulty CurrentDifficulty => StageDifficulty(CurrentStageIndex);
+    public static SupRouteDirection CurrentDirection => StageDirection(CurrentStageIndex);
+
+    public static SupGameMode StageMode(int stageIndex)
+    {
+        int index = Mathf.Clamp(stageIndex, 0, CampaignStageCount - 1);
+        return index % 4 < 2 ? SupGameMode.TimeTrial : SupGameMode.Race;
+    }
+
+    public static SupDifficulty StageDifficulty(int stageIndex)
+    {
+        int index = Mathf.Clamp(stageIndex, 0, CampaignStageCount - 1);
+        return (SupDifficulty)(index / 4);
+    }
+
+    public static SupRouteDirection StageDirection(int stageIndex)
+    {
+        int index = Mathf.Clamp(stageIndex, 0, CampaignStageCount - 1);
+        return index % 2 == 0 ? SupRouteDirection.Forward : SupRouteDirection.Reverse;
+    }
+
+    public static string CampaignStageName(int stageIndex)
+    {
+        int index = Mathf.Clamp(stageIndex, 0, CampaignStageCount - 1);
+        return (index + 1) + "/" + CampaignStageCount + " • " +
+            DifficultyName(StageDifficulty(index)) + " • " + ModeName(StageMode(index)) +
+            " • " + SupRunState.DirectionName(StageDirection(index));
+    }
+
+    public static void ApplyCurrentCampaignStage()
+    {
+        if (IsCampaignComplete) return;
+        int stage = CompletedStages;
+        selectedMode = StageMode(stage);
+        selectedDifficulty = StageDifficulty(stage);
         timeCustom = false;
         raceCustom = false;
+        SupRunState.SelectDirection(StageDirection(stage));
+    }
+
+    public static void ResetSelection()
+    {
+        timeCustom = false;
+        raceCustom = false;
+        if (!IsCampaignComplete)
+        {
+            ApplyCurrentCampaignStage();
+            return;
+        }
+        selectedMode = SupGameMode.TimeTrial;
+        selectedDifficulty = SupDifficulty.Easy;
     }
 
     public static bool SelectMode(SupGameMode mode)
     {
-        SupRouteDirection direction = SupRunState.SelectedDirection;
-        if (mode == SupGameMode.Race && !IsRaceUnlocked(direction)) return false;
+        if (!IsCampaignComplete) return false;
         selectedMode = mode;
-        EnsureSelectionValid(direction);
+        EnsureSelectionValid(SupRunState.SelectedDirection);
         return true;
     }
 
     public static bool SelectDifficulty(SupDifficulty difficulty)
     {
-        SupRouteDirection direction = SupRunState.SelectedDirection;
-        if (!IsDifficultyUnlocked(selectedMode, direction, difficulty)) return false;
+        if (!IsCampaignComplete) return false;
         selectedDifficulty = difficulty;
         SetCustom(false);
         return true;
@@ -74,8 +134,7 @@ public static class SupRaceState
 
     public static bool SetCustom(bool value)
     {
-        if (selectedMode == SupGameMode.Race && !IsRaceUnlocked(SupRunState.SelectedDirection))
-            return false;
+        if (!CustomUnlocked) return false;
         if (selectedMode == SupGameMode.Race) raceCustom = value;
         else timeCustom = value;
         return true;
@@ -83,47 +142,53 @@ public static class SupRaceState
 
     public static void EnsureSelectionValid(SupRouteDirection direction)
     {
-        if (selectedMode == SupGameMode.Race && !IsRaceUnlocked(direction))
+        if (!IsCampaignComplete)
         {
-            selectedMode = SupGameMode.TimeTrial;
-            raceCustom = false;
+            ApplyCurrentCampaignStage();
+            return;
         }
-        if (!UseCustomSettings && !IsDifficultyUnlocked(selectedMode, direction, selectedDifficulty))
+
+        // After the campaign all standard combinations and both custom modes are available.
+        if (selectedMode != SupGameMode.TimeTrial && selectedMode != SupGameMode.Race)
+            selectedMode = SupGameMode.TimeTrial;
+        if (selectedDifficulty != SupDifficulty.Easy &&
+            selectedDifficulty != SupDifficulty.Normal && selectedDifficulty != SupDifficulty.Hard)
             selectedDifficulty = SupDifficulty.Easy;
     }
 
     public static bool IsDifficultyUnlocked(SupGameMode mode,
         SupRouteDirection direction, SupDifficulty difficulty)
     {
-        return mode == SupGameMode.Race
-            ? IsRaceDifficultyUnlocked(direction, difficulty)
-            : IsTimeDifficultyUnlocked(direction, difficulty);
+        if (IsCampaignComplete) return true;
+        int stage = CompletedStages;
+        return direction == StageDirection(stage) && mode == StageMode(stage) &&
+            difficulty == StageDifficulty(stage);
     }
 
     public static bool IsRaceUnlocked(SupRouteDirection direction)
     {
-        return IsRaceDifficultyUnlocked(direction, SupDifficulty.Easy);
+        if (IsCampaignComplete) return true;
+        int stage = CompletedStages;
+        return direction == StageDirection(stage) && StageMode(stage) == SupGameMode.Race;
     }
 
-    private static bool IsTimeDifficultyUnlocked(SupRouteDirection direction,
-        SupDifficulty difficulty)
+    private static void EnsureCampaignMigration()
     {
-        EnsureLegacyMigration(direction);
-        if (difficulty == SupDifficulty.Easy) return true;
-        if (difficulty == SupDifficulty.Normal)
-            return HasProgress(TimeCompletedKey(direction, SupDifficulty.Easy));
-        return HasProgress(TimeCompletedKey(direction, SupDifficulty.Normal));
+        if (PlayerPrefs.HasKey(CampaignProgressKey)) return;
+
+        int confirmed = 0;
+        while (confirmed < CampaignStageCount && HasConfirmedLegacyStage(confirmed)) confirmed++;
+        PlayerPrefs.SetInt(CampaignProgressKey, confirmed);
+        PlayerPrefs.Save();
     }
 
-    private static bool IsRaceDifficultyUnlocked(SupRouteDirection direction,
-        SupDifficulty difficulty)
+    private static bool HasConfirmedLegacyStage(int stageIndex)
     {
+        SupRouteDirection direction = StageDirection(stageIndex);
         EnsureLegacyMigration(direction);
-        if (difficulty == SupDifficulty.Easy)
-            return HasProgress(TimeCompletedKey(direction, SupDifficulty.Easy));
-        if (difficulty == SupDifficulty.Normal)
-            return HasProgress(RaceWonKey(direction, SupDifficulty.Easy));
-        return HasProgress(RaceWonKey(direction, SupDifficulty.Normal));
+        return StageMode(stageIndex) == SupGameMode.TimeTrial
+            ? HasProgress(TimeCompletedKey(direction, StageDifficulty(stageIndex)))
+            : HasProgress(RaceWonKey(direction, StageDifficulty(stageIndex)));
     }
 
     private static void EnsureLegacyMigration(SupRouteDirection direction)
@@ -131,6 +196,7 @@ public static class SupRaceState
         string migrationKey = ProgressPrefix + "LegacyMigrated." + SupRunState.DirectionCode(direction);
         if (HasProgress(migrationKey)) return;
 
+        // A legacy normal-time record proves only time finishes, never a race victory.
         if (SupRunState.TryGetBest(direction, out float legacyBest) && legacyBest > 0f)
         {
             PlayerPrefs.SetInt(TimeCompletedKey(direction, SupDifficulty.Easy), 1);
@@ -140,27 +206,39 @@ public static class SupRaceState
         PlayerPrefs.Save();
     }
 
+    private static bool TryAdvanceCampaign(SupRouteDirection direction,
+        SupGameMode mode, SupDifficulty difficulty, bool custom, bool success)
+    {
+        if (custom || !success || IsCampaignComplete) return false;
+        int stage = CompletedStages;
+        if (direction != StageDirection(stage) || mode != StageMode(stage) ||
+            difficulty != StageDifficulty(stage)) return false;
+
+        PlayerPrefs.SetInt(CampaignProgressKey, stage + 1);
+        PlayerPrefs.Save();
+        if (stage + 1 < CampaignStageCount) ApplyCurrentCampaignStage();
+        return true;
+    }
+
     public static SupRunResult RegisterTimeFinish(SupRouteDirection direction,
         SupDifficulty difficulty, bool custom, float time,
         out bool raceUnlockedNow, out bool nextDifficultyUnlockedNow)
     {
         EnsureLegacyMigration(direction);
-        bool raceWasUnlocked = IsRaceUnlocked(direction);
-        SupDifficulty next = NextDifficulty(difficulty);
-        bool nextWasUnlocked = next == difficulty ||
-            IsTimeDifficultyUnlocked(direction, next);
+        int previousStage = CompletedStages;
         bool reverseWasUnlocked = SupRunState.ReverseUnlocked;
+        float validTime = Mathf.Max(0f, time);
 
         SupRunResult result;
         if (!custom && difficulty == SupDifficulty.Normal)
         {
-            result = SupRunState.RegisterSuccessfulFinish(direction, time);
+            result = SupRunState.RegisterSuccessfulFinish(direction, validTime);
         }
         else
         {
             bool hasPrevious = TryGetTimeBest(direction, difficulty, custom, out float previousBest);
-            bool isNewBest = !hasPrevious || time < previousBest;
-            if (isNewBest) PlayerPrefs.SetFloat(TimeBestKey(direction, difficulty, custom), time);
+            bool isNewBest = !hasPrevious || validTime < previousBest;
+            if (isNewBest) PlayerPrefs.SetFloat(TimeBestKey(direction, difficulty, custom), validTime);
 
             bool reverseUnlockedNow = false;
             if (!custom && direction == SupRouteDirection.Forward)
@@ -178,9 +256,13 @@ public static class SupRaceState
             PlayerPrefs.Save();
         }
 
-        raceUnlockedNow = !raceWasUnlocked && IsRaceUnlocked(direction);
-        nextDifficultyUnlockedNow = next != difficulty && !nextWasUnlocked &&
-            IsTimeDifficultyUnlocked(direction, next);
+        bool advanced = TryAdvanceCampaign(direction, SupGameMode.TimeTrial,
+            difficulty, custom, true);
+        int newStage = CompletedStages;
+        raceUnlockedNow = advanced && newStage < CampaignStageCount &&
+            StageMode(newStage) == SupGameMode.Race && StageMode(previousStage) == SupGameMode.TimeTrial;
+        nextDifficultyUnlockedNow = advanced && newStage < CampaignStageCount &&
+            StageDifficulty(newStage) != StageDifficulty(previousStage);
         return result;
     }
 
@@ -188,11 +270,9 @@ public static class SupRaceState
         SupDifficulty difficulty, bool custom, int place, int totalRacers, float time)
     {
         EnsureLegacyMigration(direction);
+        int previousStage = CompletedStages;
         int validPlace = Mathf.Clamp(place, 1, Mathf.Max(1, totalRacers));
         float validTime = Mathf.Max(0f, time);
-        SupDifficulty next = NextDifficulty(difficulty);
-        bool nextWasUnlocked = next == difficulty ||
-            IsRaceDifficultyUnlocked(direction, next);
 
         bool hasPrevious = TryGetRaceBest(direction, difficulty, custom,
             out int previousPlace, out float previousTime);
@@ -209,8 +289,11 @@ public static class SupRaceState
             PlayerPrefs.SetInt(RaceWonKey(direction, difficulty), 1);
         PlayerPrefs.Save();
 
-        bool nextUnlockedNow = next != difficulty && !nextWasUnlocked &&
-            IsRaceDifficultyUnlocked(direction, next);
+        bool advanced = TryAdvanceCampaign(direction, SupGameMode.Race,
+            difficulty, custom, validPlace == 1);
+        int newStage = CompletedStages;
+        bool nextUnlockedNow = advanced && newStage < CampaignStageCount &&
+            StageDifficulty(newStage) != StageDifficulty(previousStage);
         return new SupRaceResult(hasPrevious, previousPlace, previousTime,
             isNewBest, nextUnlockedNow);
     }
@@ -238,12 +321,6 @@ public static class SupRaceState
         bestPlace = PlayerPrefs.GetInt(key + ".Place", 0);
         bestTime = PlayerPrefs.GetFloat(key + ".Time", 0f);
         return bestPlace > 0 && bestTime > 0f;
-    }
-
-    private static SupDifficulty NextDifficulty(SupDifficulty difficulty)
-    {
-        return difficulty == SupDifficulty.Easy ? SupDifficulty.Normal :
-            (difficulty == SupDifficulty.Normal ? SupDifficulty.Hard : SupDifficulty.Hard);
     }
 
     private static string TimeCompletedKey(SupRouteDirection direction, SupDifficulty difficulty)

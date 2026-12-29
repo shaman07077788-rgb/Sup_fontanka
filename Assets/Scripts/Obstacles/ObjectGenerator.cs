@@ -5,6 +5,7 @@ using UnityEngine;
 public class ObjectGenerator : MonoBehaviour
 {
     public GameObject[] objectsToGenerate; // Массив объектов для генерации
+    private readonly List<GameObject> generatedObjects = new List<GameObject>();
 
     // Цвет и награда каждого предмета связаны одним именем префаба.
     private readonly List<string> bottleObjects = new List<string>
@@ -25,9 +26,21 @@ public class ObjectGenerator : MonoBehaviour
         GenerateRandomObject();
     }
 
+    public void ResetForNewRun()
+    {
+        for (int i = 0; i < generatedObjects.Count; i++)
+        {
+            if (generatedObjects[i] == null) continue;
+            generatedObjects[i].SetActive(false);
+            Destroy(generatedObjects[i]);
+        }
+        generatedObjects.Clear();
+        GenerateRandomObject();
+    }
+
     void GenerateRandomObject()
     {
-        if (objectsToGenerate.Length == 0) return;
+        if (objectsToGenerate == null || objectsToGenerate.Length == 0) return;
 
         int randomIndex = Random.Range(0, objectsToGenerate.Length);
         GameObject selectedObject = objectsToGenerate[randomIndex];
@@ -50,6 +63,7 @@ public class ObjectGenerator : MonoBehaviour
             }
 
             GameObject newObject = Instantiate(selectedObject, position, transform.rotation, transform);
+            generatedObjects.Add(newObject);
             ApplyColorChange(newObject);
         }
     }

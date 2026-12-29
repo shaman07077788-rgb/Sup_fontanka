@@ -222,9 +222,10 @@ public static class SupRunState
 
     public static bool SelectDirection(SupRouteDirection direction)
     {
-        if (direction == SupRouteDirection.Reverse && !ReverseUnlocked)
+        if (!SupRaceState.IsCampaignComplete && direction != SupRaceState.CurrentDirection)
             return false;
 
+        // The legacy flag remains readable for old saves, but campaign order owns access.
         selectedDirection = direction;
         return true;
     }

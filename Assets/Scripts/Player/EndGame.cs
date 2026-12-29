@@ -65,6 +65,19 @@ public class EndGame : MonoBehaviour
             inGameSoundsAM.SetFloat("InGameSoundsVolume", -80f);
     }
 
+    public void ResetForNewRun()
+    {
+        CancelInvoke();
+        HasEnded = false;
+        Success = false;
+        GameSettings.IsPlaying = true;
+        Time.timeScale = 1f;
+        if (failPanel != null) failPanel.SetActive(false);
+        if (successPanel != null) successPanel.SetActive(false);
+        if (inGameSoundsAM != null)
+            inGameSoundsAM.SetFloat("InGameSoundsVolume", 0f);
+    }
+
     public void PlayerDeath()
     {
         if (HasEnded) return;

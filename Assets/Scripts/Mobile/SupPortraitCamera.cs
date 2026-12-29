@@ -134,6 +134,20 @@ public class SupPortraitCamera : MonoBehaviour
         previousPinchDistance = 0f;
     }
 
+    public void ResetForNewRun()
+    {
+        EndPinch();
+        targetZoomFactor = 1f;
+        currentZoomFactor = 1f;
+        if (player != null && cameraAnchor != null)
+        {
+            cameraAnchor.position = player.position;
+            cameraAnchor.rotation = player.rotation;
+        }
+        for (int i = 0; i < follows.Count; i++)
+            follows[i].CameraDistance = baseDistances[i];
+    }
+
     private void OnDisable()
     {
         EndPinch();

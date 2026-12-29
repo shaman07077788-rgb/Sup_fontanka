@@ -99,6 +99,22 @@ public class PersRBController : MonoBehaviour
         speedBoostEndTime = Mathf.Max(speedBoostEndTime, Time.time + duration);
     }
 
+    public void ResetForNewRun()
+    {
+        if (rb == null) rb = GetComponent<Rigidbody>();
+        if (supTransform == null) supTransform = transform;
+        if (stamina == null) stamina = GetComponent<Stamina>();
+        h = 0f;
+        v = 0f;
+        direction = supTransform.forward;
+        isKeyDown = false;
+        impactMovementMultiplier = 1f;
+        impactEndTime = 0f;
+        speedBoostMultiplier = 1f;
+        speedBoostEndTime = 0f;
+        enabled = true;
+    }
+
     private void FixedUpdate()
     {
         if (EndGame.HasEnded ||

@@ -30,6 +30,12 @@ public class InGameTime : MonoBehaviour
         running = false;
     }
 
+    public void RestartTimer()
+    {
+        Init();
+        timerText?.Invoke("Время: 0");
+    }
+
     private void Init()
     {
         _timer = 0f;

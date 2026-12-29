@@ -30,4 +30,11 @@ public class Sinking : MonoBehaviour
             yield return null;
         }
     }
+
+    public void ResetForNewRun()
+    {
+        StopAllCoroutines();
+        sinkCoroutine = null;
+        isSinking = false;
+    }
 }

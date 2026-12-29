@@ -71,18 +71,32 @@ public class SupRunSetupMenu : MonoBehaviour
     public void Refresh()
     {
         if (panel == null) return;
+        bool campaign = !SupRaceState.IsCampaignComplete;
+        SupRaceState.EnsureSelectionValid(SupRunState.SelectedDirection);
         SupRouteDirection direction = SupRunState.SelectedDirection;
-        SupRaceState.EnsureSelectionValid(direction);
         SupGameMode mode = SupRaceState.SelectedMode;
         SupDifficulty difficulty = SupRaceState.SelectedDifficulty;
-        bool custom = SupRaceState.UseCustomSettings;
+        bool custom = !campaign && SupRaceState.UseCustomSettings;
         bool raceUnlocked = SupRaceState.IsRaceUnlocked(direction);
 
-        string selection = custom ? "СВОЯ НАСТРОЙКА" :
-            SupRaceState.DifficultyName(difficulty).ToUpperInvariant();
-        SetButtonText(summaryButton, SupRaceState.ModeName(mode).ToUpperInvariant() + " • " + selection);
+        if (campaign)
+        {
+            SetButtonText(summaryButton, "ЭТАП " + (SupRaceState.CompletedStages + 1) + "/12 • " +
+                SupRaceState.ModeName(mode).ToUpperInvariant() + " • " +
+                SupRunState.DirectionName(direction).ToUpperInvariant());
+        }
+        else
+        {
+            string selection = custom ? "СВОЯ НАСТРОЙКА" :
+                SupRaceState.DifficultyName(difficulty).ToUpperInvariant();
+            SetButtonText(summaryButton, SupRaceState.ModeName(mode).ToUpperInvariant() + " • " + selection);
+        }
+
+        timeButton.gameObject.SetActive(!campaign);
+        raceButton.gameObject.SetActive(!campaign);
+        customButton.gameObject.SetActive(!campaign);
         SetButtonText(timeButton, "НА ВРЕМЯ");
-        SetButtonText(raceButton, raceUnlocked ? "ГОНКА" : "ГОНКА • ЗАКРЫТА");
+        SetButtonText(raceButton, "ГОНКА");
         raceButton.interactable = raceUnlocked;
         SetSelected(timeButton, mode == SupGameMode.TimeTrial);
         SetSelected(raceButton, mode == SupGameMode.Race);
@@ -91,16 +105,17 @@ public class SupRunSetupMenu : MonoBehaviour
         {
             SupDifficulty value = (SupDifficulty)i;
             bool unlocked = SupRaceState.IsDifficultyUnlocked(mode, direction, value);
+            difficultyButtons[i].gameObject.SetActive(!campaign);
             difficultyButtons[i].interactable = unlocked;
-            SetButtonText(difficultyButtons[i], SupRaceState.DifficultyName(value).ToUpperInvariant() +
-                (unlocked ? "" : " • ЗАКРЫТА"));
+            SetButtonText(difficultyButtons[i], SupRaceState.DifficultyName(value).ToUpperInvariant());
             SetSelected(difficultyButtons[i], !custom && difficulty == value);
         }
 
         SetButtonText(customButton, "СВОЯ НАСТРОЙКА: " + (custom ? "ВКЛ" : "ВЫКЛ"));
         SetSelected(customButton, custom);
         for (int i = 0; i < customButtons.Length; i++)
-            customButtons[i].gameObject.SetActive(custom && (i < 3 || mode == SupGameMode.Race));
+            customButtons[i].gameObject.SetActive(!campaign && custom &&
+                (i < 3 || mode == SupGameMode.Race));
 
         SetButtonText(customButtons[0], "ПРЕПЯТСТВИЯ: " +
             SupRaceState.DensityName(SupRaceState.CustomObstacleLevel));
@@ -111,8 +126,8 @@ public class SupRunSetupMenu : MonoBehaviour
         SetButtonText(customButtons[3], "БОТЫ: " + SupRaceState.CustomBotCount);
         SetButtonText(customButtons[4], "СКОРОСТЬ БОТОВ: " + SupRaceState.CustomBotSpeed + "%");
 
-        standardLabel.gameObject.SetActive(!custom);
-        if (!custom)
+        standardLabel.gameObject.SetActive(campaign || !custom);
+        if (campaign || !custom)
         {
             standardLabel.text = "Препятствия: " + Mathf.RoundToInt(SupRaceState.ObstacleDensity * 100f) + "%\n" +
                 "Транспорт: " + Mathf.RoundToInt(SupRaceState.TrafficDensity * 100f) + "%\n" +
@@ -136,13 +151,20 @@ public class SupRunSetupMenu : MonoBehaviour
             best = "\nЛучший результат: " + bestPlace + " место • " + bestRaceTime.ToString("0.00") + " с";
         }
 
-        string rule = mode == SupGameMode.TimeTrial
-            ? (custom ? "\nПользовательский финиш не открывает стандартные уровни" :
-                (raceUnlocked ? "\nГонка открыта; финиш открывает следующий уровень времени" :
-                "\nУспешный финиш откроет гонку и следующий уровень времени"))
-            : (custom ? "\nПользовательская победа не открывает стандартные уровни" :
-                "\nТолько 1 место открывает следующую сложность гонки");
-        infoLabel.text = header + best + rule;
+        if (campaign)
+        {
+            int stage = SupRaceState.CompletedStages;
+            infoLabel.text = "ОБЯЗАТЕЛЬНЫЙ ЭТАП " + (stage + 1) + " ИЗ 12\n" + header + best +
+                (mode == SupGameMode.Race ? "\nДля прохождения нужно 1 место" : "") +
+                (stage == SupRaceState.CampaignStageCount - 1
+                    ? "\nПобеда откроет свою настройку"
+                    : "\nУспех откроет ровно один следующий этап") +
+                "\nСвоя настройка закрыта до завершения всех 12 заплывов";
+            return;
+        }
+
+        infoLabel.text = header + best + "\nКампания завершена: все стандартные режимы и своя настройка открыты" +
+            (custom ? "\nСвоя настройка не меняет пройденную кампанию" : "");
     }
 
     private void SelectTime()

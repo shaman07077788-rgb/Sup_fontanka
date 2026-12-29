@@ -19,8 +19,13 @@ public class SupRunSession : MonoBehaviour
     public int TotalRacers => Mode == SupGameMode.Race ? raceBots.Count + 1 : 1;
     public bool RaceUnlockedNow { get; private set; }
     public bool NextDifficultyUnlockedNow { get; private set; }
+    public bool CampaignAdvancedNow { get; private set; }
+    public bool CampaignCompletedNow { get; private set; }
+    public int StageIndex { get; private set; }
     public bool IsResolving => deathSequenceStarted || resolved;
-    public float ElapsedTime => gameTime != null ? gameTime.PlayerTime : Time.timeSinceLevelLoad;
+    public float ElapsedTime => gameTime != null
+        ? gameTime.PlayerTime
+        : Mathf.Max(0f, Time.timeSinceLevelLoad - fallbackStartTime);
 
     [SerializeField] private float deathEffectDuration = 1.8f;
 
@@ -37,6 +42,17 @@ public class SupRunSession : MonoBehaviour
     private bool deathRequested;
     private bool deathSequenceStarted;
     private bool resolved;
+    private bool dynamicResetInProgress;
+    private Coroutine deathSequence;
+    private float fallbackStartTime;
+    private Vector3 initialPlayerPosition;
+    private Quaternion initialPlayerRotation;
+    private bool initialPlayerPoseCaptured;
+    private bool initialBodyKinematic;
+    private bool initialBodyUsesGravity;
+    private NavAgentBot raceBotSource;
+    private Vector3 botSourcePosition;
+    private Quaternion botSourceRotation;
 
     public int CurrentPlace
     {
@@ -58,11 +74,7 @@ public class SupRunSession : MonoBehaviour
     private void Awake()
     {
         Instance = this;
-        Direction = SupRunState.SelectedDirection;
-        SupRaceState.EnsureSelectionValid(Direction);
-        Mode = SupRaceState.SelectedMode;
-        Difficulty = SupRaceState.SelectedDifficulty;
-        CustomSettings = SupRaceState.UseCustomSettings;
+        ReadRunSelection();
         LastResult = null;
         LastRaceResult = null;
         FinalTime = 0f;
@@ -71,12 +83,96 @@ public class SupRunSession : MonoBehaviour
         nextPlayerRacerContact = 0f;
         RaceUnlockedNow = false;
         NextDifficultyUnlockedNow = false;
+        CampaignAdvancedNow = false;
+        CampaignCompletedNow = false;
+        fallbackStartTime = Time.timeSinceLevelLoad;
         SupControlState.Reset();
         gameTime = FindObjectOfType<InGameTime>();
+        if (gameTime != null) gameTime.RestartTimer();
 
         ConfigurePlayer();
         ConfigureFinish();
         ConfigureRaceBots();
+    }
+
+    private void ReadRunSelection()
+    {
+        SupRaceState.EnsureSelectionValid(SupRunState.SelectedDirection);
+        Direction = SupRunState.SelectedDirection;
+        Mode = SupRaceState.SelectedMode;
+        Difficulty = SupRaceState.SelectedDifficulty;
+        CustomSettings = SupRaceState.UseCustomSettings;
+        StageIndex = (int)Difficulty * 4 + (Mode == SupGameMode.Race ? 2 : 0) +
+            (Direction == SupRouteDirection.Reverse ? 1 : 0);
+    }
+
+    public void RestartRun()
+    {
+        if (dynamicResetInProgress) return;
+        dynamicResetInProgress = true;
+        Time.timeScale = 1f;
+        SupControlState.Reset();
+
+        if (deathSequence != null)
+        {
+            StopCoroutine(deathSequence);
+            deathSequence = null;
+        }
+
+        ClearRaceBots();
+        resolved = false;
+        deathSequenceStarted = false;
+        finishRequested = false;
+        deathRequested = false;
+        nextPlayerRacerContact = 0f;
+        LastResult = null;
+        LastRaceResult = null;
+        FinalTime = 0f;
+        FinalPlace = 0;
+        RaceWinnerName = "";
+        RaceUnlockedNow = false;
+        NextDifficultyUnlockedNow = false;
+        CampaignAdvancedNow = false;
+        CampaignCompletedNow = false;
+
+        ReadRunSelection();
+        fallbackStartTime = Time.timeSinceLevelLoad;
+
+        EndGame endGame = FindObjectOfType<EndGame>();
+        if (endGame != null) endGame.ResetForNewRun();
+        else
+        {
+            EndGame.Success = false;
+            GameSettings.IsPlaying = true;
+        }
+
+        gameTime = FindObjectOfType<InGameTime>();
+        if (gameTime != null) gameTime.RestartTimer();
+
+        ConfigurePlayer();
+        ConfigureFinish();
+        ConfigureRaceBots();
+        ResetGeneratedContent();
+
+        SupPortraitCamera portraitCamera = FindObjectOfType<SupPortraitCamera>();
+        if (portraitCamera != null) portraitCamera.ResetForNewRun();
+
+        SupPortraitGameUI gameUI = FindObjectOfType<SupPortraitGameUI>();
+        if (gameUI != null) gameUI.PrepareForRun();
+
+        GameSettings.IsPlaying = true;
+        dynamicResetInProgress = false;
+    }
+
+    private void ResetGeneratedContent()
+    {
+        ObjectGenerator[] objectGenerators = FindObjectsOfType<ObjectGenerator>();
+        foreach (ObjectGenerator generator in objectGenerators)
+            generator.ResetForNewRun();
+
+        ShipAndJetSkiGenerator[] trafficGenerators = FindObjectsOfType<ShipAndJetSkiGenerator>();
+        foreach (ShipAndJetSkiGenerator generator in trafficGenerators)
+            generator.ResetForNewRun();
     }
 
     private void ConfigurePlayer()
@@ -84,28 +180,60 @@ public class SupRunSession : MonoBehaviour
         player = GameObject.FindGameObjectWithTag("Player");
         if (player == null) return;
 
+        player.SetActive(true);
         playerHealth = player.GetComponent<Health>();
         playerMovement = player.GetComponent<PersRBController>();
         playerBody = player.GetComponent<Rigidbody>();
+        if (!initialPlayerPoseCaptured)
+        {
+            initialPlayerPosition = player.transform.position;
+            initialPlayerRotation = player.transform.rotation;
+            initialPlayerPoseCaptured = true;
+            if (playerBody != null)
+            {
+                initialBodyKinematic = playerBody.isKinematic;
+                initialBodyUsesGravity = playerBody.useGravity;
+            }
+        }
+
         ApplyAppearance(player.transform);
+        Vector3 startPosition = initialPlayerPosition;
+        Quaternion startRotation = initialPlayerRotation;
+        if (Direction == SupRouteDirection.Reverse)
+        {
+            startPosition = new Vector3(initialPlayerPosition.x, initialPlayerPosition.y, -770f);
+            startRotation = Quaternion.Euler(0f, 180f, 0f);
+        }
 
-        if (Direction == SupRouteDirection.Forward) return;
+        if (playerBody != null)
+        {
+            playerBody.isKinematic = initialBodyKinematic;
+            playerBody.useGravity = initialBodyUsesGravity;
+            playerBody.detectCollisions = true;
+        }
 
-        Vector3 startPosition = new Vector3(player.transform.position.x,
-            player.transform.position.y, -770f);
-        Quaternion startRotation = Quaternion.Euler(0f, 180f, 0f);
+        Sinking sinking = player.GetComponent<Sinking>();
+        if (sinking != null) sinking.ResetForNewRun();
+        Damageable damageable = player.GetComponent<Damageable>();
+        if (damageable != null) damageable.ResetForNewRun();
+        if (playerHealth != null) playerHealth.Init();
+        Stamina stamina = player.GetComponent<Stamina>();
+        if (stamina != null) stamina.Init();
+        Score score = player.GetComponent<Score>();
+        if (score != null) score.Init();
+
         SetPlayerPose(startPosition, startRotation);
+        if (playerMovement != null) playerMovement.ResetForNewRun();
     }
 
     private void SetPlayerPose(Vector3 position, Quaternion rotation)
     {
-        Rigidbody body = player.GetComponent<Rigidbody>();
-        if (body != null)
+        if (playerBody != null)
         {
-            body.velocity = Vector3.zero;
-            body.angularVelocity = Vector3.zero;
-            body.position = position;
-            body.rotation = rotation;
+            playerBody.velocity = Vector3.zero;
+            playerBody.angularVelocity = Vector3.zero;
+            playerBody.position = position;
+            playerBody.rotation = rotation;
         }
 
         player.transform.SetPositionAndRotation(position, rotation);
@@ -130,42 +258,55 @@ public class SupRunSession : MonoBehaviour
     private void ConfigureFinish()
     {
         FinishLineTrigger finish = FindObjectOfType<FinishLineTrigger>();
-        if (finish != null && Direction == SupRouteDirection.Reverse)
-            finish.transform.position = new Vector3(0.17f, 12.6f, 31.17f);
+        float targetFinishZ = Direction == SupRouteDirection.Forward ? -777f : 31.17f;
+        if (finish != null)
+            finish.transform.position = new Vector3(0.17f, 12.6f, targetFinishZ);
 
-        startZ = player != null ? player.transform.position.z :
-            (Direction == SupRouteDirection.Forward ? 28f : -770f);
-        finishZ = finish != null ? finish.transform.position.z :
-            (Direction == SupRouteDirection.Forward ? -777f : 31.17f);
+        FinishLineBotTrigger botFinish = FindObjectOfType<FinishLineBotTrigger>();
+        if (botFinish != null) botFinish.Counter = 0;
+        startZ = Direction == SupRouteDirection.Forward ? 28f : -770f;
+        finishZ = finish != null ? finish.transform.position.z : targetFinishZ;
     }
 
     private void ConfigureRaceBots()
     {
+        ClearRaceBots();
         NavAgentBot[] existingBots = FindObjectsOfType<NavAgentBot>();
+        if (raceBotSource == null && existingBots.Length > 0 && existingBots[0] != null)
+        {
+            raceBotSource = existingBots[0];
+            botSourcePosition = raceBotSource.transform.position;
+            botSourceRotation = raceBotSource.transform.rotation;
+        }
+
         if (Mode != SupGameMode.Race)
         {
             foreach (NavAgentBot bot in existingBots) bot.gameObject.SetActive(false);
+            if (raceBotSource != null) raceBotSource.gameObject.SetActive(false);
             return;
         }
 
-        if (existingBots.Length == 0 || existingBots[0] == null)
+        NavAgentBot source = raceBotSource;
+        if (source == null)
         {
             Debug.LogError("SUP race: no existing bot was found in the scene.");
             return;
         }
 
-        NavAgentBot source = existingBots[0];
-        for (int i = 1; i < existingBots.Length; i++) existingBots[i].gameObject.SetActive(false);
+        foreach (NavAgentBot bot in existingBots)
+        {
+            if (bot != source) bot.gameObject.SetActive(false);
+        }
         source.gameObject.SetActive(true);
-        float baseY = source.transform.position.y;
-        float baseYaw = source.transform.rotation.eulerAngles.y;
+        float baseY = botSourcePosition.y;
+        float baseYaw = botSourceRotation.eulerAngles.y;
         int directionSign = SupRunState.DirectionSign(Direction);
         int botCount = Mathf.Clamp(SupRaceState.BotCount, 1, 7);
 
         for (int i = 0; i < botCount; i++)
         {
             GameObject botObject = i == 0 ? source.gameObject :
-                Instantiate(source.gameObject, source.transform.position, source.transform.rotation);
+                Instantiate(source.gameObject, botSourcePosition, botSourceRotation);
             botObject.name = "Race Bot " + (i + 1);
             botObject.SetActive(true);
 
@@ -182,6 +323,19 @@ public class SupRunSession : MonoBehaviour
             ApplyBotAppearance(botObject.transform, i);
             raceBots.Add(raceBot);
         }
+    }
+
+    private void ClearRaceBots()
+    {
+        for (int i = 0; i < raceBots.Count; i++)
+        {
+            SupRaceBot bot = raceBots[i];
+            if (bot == null) continue;
+            bot.gameObject.SetActive(false);
+            if (raceBotSource == null || bot.gameObject != raceBotSource.gameObject)
+                Destroy(bot.gameObject);
+        }
+        raceBots.Clear();
     }
 
     private static float LaneForIndex(int index)
@@ -342,7 +496,8 @@ public class SupRunSession : MonoBehaviour
 
     private void FixedUpdate()
     {
-        if (Mode != SupGameMode.Race || resolved || deathSequenceStarted || EndGame.HasEnded) return;
+        if (dynamicResetInProgress || Mode != SupGameMode.Race || resolved ||
+            deathSequenceStarted || EndGame.HasEnded) return;
         ResolveBotContacts();
         ResolvePlayerContacts();
     }
@@ -404,19 +559,20 @@ public class SupRunSession : MonoBehaviour
 
     public void NotifyBotFinished(SupRaceBot bot)
     {
-        if (bot == null || resolved) return;
+        if (dynamicResetInProgress || bot == null || resolved) return;
         SupPortraitGameUI.ShowRaceEvent(bot.DisplayName + " финишировал");
     }
 
     public void NotifyBotEliminated(SupRaceBot bot)
     {
-        if (bot == null || resolved) return;
+        if (dynamicResetInProgress || bot == null || resolved) return;
         SupPortraitGameUI.ShowRaceEvent(bot.DisplayName + " выбыл");
     }
 
     public void RequestPlayerFinish(Collider other)
     {
-        if (resolved || deathSequenceStarted || other == null || !other.CompareTag("Player")) return;
+        if (dynamicResetInProgress || resolved || deathSequenceStarted ||
+            other == null || !other.CompareTag("Player")) return;
         Health health = other.GetComponentInParent<Health>();
         if (health != null) playerHealth = health;
         finishRequested = true;
@@ -424,12 +580,12 @@ public class SupRunSession : MonoBehaviour
 
     public void RequestPlayerDeath()
     {
-        if (!resolved && !deathSequenceStarted) deathRequested = true;
+        if (!dynamicResetInProgress && !resolved && !deathSequenceStarted) deathRequested = true;
     }
 
     private void LateUpdate()
     {
-        if (resolved || deathSequenceStarted) return;
+        if (dynamicResetInProgress || resolved || deathSequenceStarted) return;
 
         bool dead = deathRequested || (playerHealth != null && playerHealth.HP <= 0f);
         if (dead)
@@ -466,32 +622,32 @@ public class SupRunSession : MonoBehaviour
             if (sinking != null) sinking.PlayerSink();
         }
 
-        StartCoroutine(CompleteDeathSequence());
+        deathSequence = StartCoroutine(CompleteDeathSequence());
     }
 
     private IEnumerator CompleteDeathSequence()
     {
         yield return new WaitForSeconds(deathEffectDuration);
+        deathSequence = null;
         ResolveRun(false);
     }
 
     private void CaptureFinalTime()
     {
         if (gameTime == null) gameTime = FindObjectOfType<InGameTime>();
-        if (gameTime != null)
-        {
-            gameTime.StopTimer();
-            FinalTime = gameTime.PlayerTime;
-        }
+        FinalTime = ElapsedTime;
+        if (gameTime != null) gameTime.StopTimer();
     }
 
     private void ResolveRun(bool success)
     {
+        if (resolved) return;
         resolved = true;
         finishRequested = false;
         deathRequested = false;
         SupControlState.Reset();
         CaptureFinalTime();
+        int previousCompletedStages = SupRaceState.CompletedStages;
 
         if (success && Mode == SupGameMode.TimeTrial)
         {
@@ -516,6 +672,10 @@ public class SupRunSession : MonoBehaviour
                 CustomSettings, FinalPlace, TotalRacers, FinalTime);
             NextDifficultyUnlockedNow = LastRaceResult.NextDifficultyUnlockedNow;
         }
+
+        CampaignAdvancedNow = SupRaceState.CompletedStages == previousCompletedStages + 1;
+        CampaignCompletedNow = previousCompletedStages == SupRaceState.CampaignStageCount - 1 &&
+            SupRaceState.IsCampaignComplete;
 
         EndGame endGame = FindObjectOfType<EndGame>();
         if (endGame == null)

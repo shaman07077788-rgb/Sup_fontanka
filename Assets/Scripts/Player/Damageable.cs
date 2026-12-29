@@ -18,6 +18,11 @@ public class Damageable : MonoBehaviour
         movement = GetComponent<PersRBController>();
     }
 
+    public void ResetForNewRun()
+    {
+        contactedObstacles.Clear();
+    }
+
     private void OnTriggerEnter(Collider other)
     {
         TryGetDamage(other);

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 public class ShipAndJetSkiGenerator : MonoBehaviour
@@ -14,9 +15,23 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     private const int HiddenSpawnAttempts = 10;
     private const float MinimumReactionSeconds = 3.5f;
     private const float MaximumPlayerSpeed = 30f;
+    private readonly List<GameObject> spawnedShips = new List<GameObject>();
 
     private void Start()
     {
+        ResetForNewRun();
+    }
+
+    public void ResetForNewRun()
+    {
+        StopAllCoroutines();
+        for (int i = 0; i < spawnedShips.Count; i++)
+        {
+            if (spawnedShips[i] == null) continue;
+            spawnedShips[i].SetActive(false);
+            Destroy(spawnedShips[i]);
+        }
+        spawnedShips.Clear();
         ResolveScenePlayer();
         StartCoroutine(SpawnShipsAndJetSkis());
     }
@@ -71,6 +86,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
             referenceZ + directionSign * farDistance);
 
         GameObject newShip = Instantiate(selectedObject, initialPosition, spawnRotation, transform);
+        spawnedShips.Add(newShip);
         newShip.SetActive(false);
         Renderer[] renderers = newShip.GetComponentsInChildren<Renderer>(true);
         Plane[] frustumPlanes = GeometryUtility.CalculateFrustumPlanes(mainCamera);

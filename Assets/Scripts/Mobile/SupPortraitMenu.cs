@@ -351,18 +351,28 @@ public class SupPortraitMenu : MonoBehaviour
     {
         if (forwardButton == null || reverseButton == null) return;
 
+        bool campaign = !SupRaceState.IsCampaignComplete;
+        if (campaign) SupRaceState.ApplyCurrentCampaignStage();
+        forwardButton.gameObject.SetActive(!campaign);
+        reverseButton.gameObject.SetActive(!campaign);
+
+        if (campaign)
+        {
+            int stage = SupRaceState.CompletedStages;
+            directionInfo.text = "ОБЯЗАТЕЛЬНЫЙ ЭТАП " + (stage + 1) + " ИЗ 12\n" +
+                SupRaceState.CampaignStageName(stage) + "\nКошелёк: " + SupRunState.Money;
+            if (runSetupMenu != null) runSetupMenu.Refresh();
+            return;
+        }
+
         bool forward = SupRunState.SelectedDirection == SupRouteDirection.Forward;
         SetDirectionButtonState(forwardButton, forward, "ТУДА");
-        SetDirectionButtonState(reverseButton, !forward,
-            SupRunState.ReverseUnlocked ? "ОБРАТНО" : "ОБРАТНО (ЗАКРЫТО)");
-        reverseButton.interactable = SupRunState.ReverseUnlocked;
+        SetDirectionButtonState(reverseButton, !forward, "ОБРАТНО");
+        forwardButton.interactable = true;
+        reverseButton.interactable = true;
 
-        string forwardRecord = FormatMenuRecord(SupRouteDirection.Forward);
-        string reverseRecord = SupRunState.ReverseUnlocked
-            ? FormatMenuRecord(SupRouteDirection.Reverse)
-            : "Обратно: доплыви туда, чтобы открыть";
-        directionInfo.text = forwardRecord + "\n" + reverseRecord
-            + "\nКошелёк: " + SupRunState.Money;
+        directionInfo.text = FormatMenuRecord(SupRouteDirection.Forward) + "\n" +
+            FormatMenuRecord(SupRouteDirection.Reverse) + "\nКошелёк: " + SupRunState.Money;
         if (runSetupMenu != null) runSetupMenu.Refresh();
     }
 

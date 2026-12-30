@@ -13,11 +13,11 @@ public class Tina : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
-            // Начинаем замедление игрока
+            // Временное замедление не меняет базовую скорость игрока.
             PersRBController playerController = other.GetComponent<PersRBController>();
             if (playerController != null)
             {
-                StartCoroutine(SlowDownPlayer(playerController));
+                playerController.ApplyObstacleImpact(speedCoeff, 3f, 0f, transform.position);
             }
         }
         else if (other.CompareTag("Ship") || other.CompareTag("JetSki"))
@@ -25,16 +25,6 @@ public class Tina : MonoBehaviour
             // Погружаем тину
             StartCoroutine(SinkAndFloat());
         }
-    }
-
-    private IEnumerator SlowDownPlayer(PersRBController playerController)
-    {
-        float originalSpeed = playerController.Speed; // Сохраняем оригинальную скорость
-        playerController.Speed *= speedCoeff; // Замедляем скорость игрока
-
-        yield return new WaitForSeconds(3.0f); // Время замедления
-
-        playerController.Speed = originalSpeed; // Восстанавливаем скорость
     }
 
     private IEnumerator SinkAndFloat()

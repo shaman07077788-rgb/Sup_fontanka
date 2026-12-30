@@ -67,6 +67,7 @@ public class SupMobileBootstrap : MonoBehaviour
             portraitSetup.AddComponent<SupPortraitCamera>();
             portraitSetup.AddComponent<SupBankBridgePlacement>();
             portraitSetup.AddComponent<SupAdditionalSceneryPlacement>();
+            portraitSetup.AddComponent<SupBridgeSpectatorPlacement>();
             portraitSetup.AddComponent<SupPortraitGameUI>();
         }
     }

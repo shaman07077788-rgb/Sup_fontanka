@@ -15,6 +15,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     private const int HiddenSpawnAttempts = 10;
     private const float MinimumReactionSeconds = 3.5f;
     private const float MaximumPlayerSpeed = 30f;
+    private const float TrafficSpeedIncrease = 1.5f;
     private readonly List<GameObject> spawnedShips = new List<GameObject>();
 
     private void Start()
@@ -72,7 +73,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
             : Mathf.Max(waterLengthStart, waterLengthEnd);
         float remaining = (endZ - referenceZ) * directionSign;
         float movementSpeed = GetTrafficSpeed(selectedObject.name) *
-            SupRaceState.TrafficSpeedMultiplier;
+            TrafficSpeedIncrease * SupRaceState.TrafficSpeedMultiplier;
         float nearDistance = Mathf.Max(70f,
             MinimumReactionSeconds * (MaximumPlayerSpeed + movementSpeed));
         if (remaining < nearDistance + 10f) return;
@@ -122,7 +123,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         newShip.SetActive(true);
         SupOncomingTraffic traffic = newShip.GetComponent<SupOncomingTraffic>();
         if (traffic == null) traffic = newShip.AddComponent<SupOncomingTraffic>();
-        traffic.Configure(movementSpeed, directionSign, player);
+        traffic.Configure(movementSpeed, directionSign, player, waterPosX, waterWidth);
         ApplyShipColor(newShip);
         ConfigureAudio(newShip);
     }

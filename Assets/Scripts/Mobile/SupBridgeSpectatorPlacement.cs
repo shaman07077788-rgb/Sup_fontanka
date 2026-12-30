@@ -67,11 +67,13 @@ public class SupBridgeSpectatorPlacement : MonoBehaviour
             GameObject visual = Instantiate(source.gameObject, anchor.transform, false);
             visual.name = HeroNames[(i + heroOffset) % HeroNames.Length] + " Spectator";
             visual.transform.localPosition = source.localPosition;
-            visual.transform.localRotation = source.localRotation;
+            // The anchor already faces the water; do not apply the source's 180° yaw twice.
+            visual.transform.localRotation = Quaternion.identity;
             visual.transform.localScale = source.localScale;
             visual.SetActive(true);
 
             RemoveGameplayComponents(visual);
+            HidePaddles(visual);
             ConfigureIdle(visual, (i + heroOffset) / 3f);
         }
     }
@@ -104,6 +106,21 @@ public class SupBridgeSpectatorPlacement : MonoBehaviour
             if (source == null) continue;
             source.enabled = false;
             Destroy(source);
+        }
+    }
+
+    private static void HidePaddles(GameObject visual)
+    {
+        Transform[] transforms = visual.GetComponentsInChildren<Transform>(true);
+        foreach (Transform item in transforms)
+        {
+            string itemName = item.name.ToLowerInvariant();
+            if (!itemName.Contains("veslo") && !itemName.Contains("paddle")) continue;
+            Renderer[] renderers = item.GetComponentsInChildren<Renderer>(true);
+            foreach (Renderer renderer in renderers)
+            {
+                if (renderer != null) renderer.enabled = false;
+            }
         }
     }
 

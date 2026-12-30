@@ -12,7 +12,7 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
     [SerializeField] private float waterLengthEnd = -750.0f;
     [SerializeField] private float waterPosX = 0.0f;
 
-    private const int HiddenSpawnAttempts = 10;
+    private const int HiddenSpawnAttempts = 24;
     private const float MinimumReactionSeconds = 3.5f;
     private const float MaximumPlayerSpeed = 30f;
     private const float TrafficSpeedIncrease = 1.5f;
@@ -92,6 +92,8 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
         Renderer[] renderers = newShip.GetComponentsInChildren<Renderer>(true);
         Plane[] frustumPlanes = GeometryUtility.CalculateFrustumPlanes(mainCamera);
         bool hiddenPositionFound = false;
+        Vector3 farthestSafePosition = initialPosition;
+        float farthestSafeDistance = -1f;
 
         for (int attempt = 0; attempt < HiddenSpawnAttempts; attempt++)
         {
@@ -108,6 +110,12 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
             float nearestDistance = (nearestZ - referenceZ) * directionSign;
             if (nearestDistance < MinimumReactionSeconds *
                 (MaximumPlayerSpeed + movementSpeed)) continue;
+
+            if (nearestDistance > farthestSafeDistance)
+            {
+                farthestSafeDistance = nearestDistance;
+                farthestSafePosition = candidatePosition;
+            }
             if (!IsHiddenFromCamera(mainCamera, frustumPlanes, bounds)) continue;
 
             hiddenPositionFound = true;
@@ -116,8 +124,15 @@ public class ShipAndJetSkiGenerator : MonoBehaviour
 
         if (!hiddenPositionFound)
         {
-            Destroy(newShip);
-            return;
+            if (farthestSafeDistance < 0f)
+            {
+                Destroy(newShip);
+                return;
+            }
+
+            // Open water can leave no hidden point. Use the farthest safe candidate
+            // instead of silently removing all traffic from the run.
+            newShip.transform.SetPositionAndRotation(farthestSafePosition, spawnRotation);
         }
 
         newShip.SetActive(true);

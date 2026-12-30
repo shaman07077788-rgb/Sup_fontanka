@@ -23,6 +23,12 @@ public class SupRunSession : MonoBehaviour
     public bool CampaignCompletedNow { get; private set; }
     public int StageIndex { get; private set; }
     public bool IsResolving => deathSequenceStarted || resolved;
+    public float TimeLimitSeconds { get; private set; }
+    public bool HasTimeLimit => Mode == SupGameMode.TimeTrial && TimeLimitSeconds > 0f;
+    public float RemainingTime => HasTimeLimit
+        ? Mathf.Max(0f, TimeLimitSeconds - ElapsedTime)
+        : 0f;
+    public bool TimeExpired { get; private set; }
     public float ElapsedTime => gameTime != null
         ? gameTime.PlayerTime
         : Mathf.Max(0f, Time.timeSinceLevelLoad - fallbackStartTime);
@@ -75,6 +81,7 @@ public class SupRunSession : MonoBehaviour
     {
         Instance = this;
         ReadRunSelection();
+        ConfigureTimeLimit();
         LastResult = null;
         LastRaceResult = null;
         FinalTime = 0f;
@@ -85,6 +92,7 @@ public class SupRunSession : MonoBehaviour
         NextDifficultyUnlockedNow = false;
         CampaignAdvancedNow = false;
         CampaignCompletedNow = false;
+        TimeExpired = false;
         fallbackStartTime = Time.timeSinceLevelLoad;
         SupControlState.Reset();
         gameTime = FindObjectOfType<InGameTime>();
@@ -104,6 +112,26 @@ public class SupRunSession : MonoBehaviour
         CustomSettings = SupRaceState.UseCustomSettings;
         StageIndex = (int)Difficulty * 4 + (Mode == SupGameMode.Race ? 2 : 0) +
             (Direction == SupRouteDirection.Reverse ? 1 : 0);
+    }
+
+    private void ConfigureTimeLimit()
+    {
+        TimeLimitSeconds = 0f;
+        if (Mode != SupGameMode.TimeTrial) return;
+        if (!CustomSettings && StageIndex == 0) return;
+
+        switch (Difficulty)
+        {
+            case SupDifficulty.Easy:
+                TimeLimitSeconds = 180f;
+                break;
+            case SupDifficulty.Normal:
+                TimeLimitSeconds = 165f;
+                break;
+            case SupDifficulty.Hard:
+                TimeLimitSeconds = 150f;
+                break;
+        }
     }
 
     public void RestartRun()
@@ -134,8 +162,10 @@ public class SupRunSession : MonoBehaviour
         NextDifficultyUnlockedNow = false;
         CampaignAdvancedNow = false;
         CampaignCompletedNow = false;
+        TimeExpired = false;
 
         ReadRunSelection();
+        ConfigureTimeLimit();
         fallbackStartTime = Time.timeSinceLevelLoad;
 
         EndGame endGame = FindObjectOfType<EndGame>();
@@ -591,6 +621,13 @@ public class SupRunSession : MonoBehaviour
         if (dead)
         {
             BeginDeathSequence();
+            return;
+        }
+
+        if (HasTimeLimit && ElapsedTime >= TimeLimitSeconds)
+        {
+            TimeExpired = true;
+            ResolveRun(false);
             return;
         }
 

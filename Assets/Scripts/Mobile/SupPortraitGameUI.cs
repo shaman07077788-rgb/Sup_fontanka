@@ -244,6 +244,7 @@ public class SupPortraitGameUI : MonoBehaviour
         if (resultPanel != null) resultPanel.SetActive(false);
         if (pickupPanel != null) pickupPanel.SetActive(false);
         if (raceLabel != null) raceLabel.gameObject.SetActive(false);
+        if (timeLabel != null) timeLabel.color = Color.white;
     }
 
     public static void ShowPickupReward(string message)
@@ -282,8 +283,20 @@ public class SupPortraitGameUI : MonoBehaviour
         }
 
         SupRunSession session = SupRunSession.Instance;
-        if (gameTime != null) timeLabel.text = "Время: " + gameTime.PlayerTime.ToString("0.00");
-        else if (session != null) timeLabel.text = "Время: " + session.ElapsedTime.ToString("0.00");
+        if (session != null && session.HasTimeLimit)
+        {
+            float remaining = session.RemainingTime;
+            timeLabel.text = "Осталось: " + FormatRemainingTime(remaining);
+            timeLabel.color = remaining <= 10f
+                ? new Color(1f, 0.38f, 0.32f)
+                : Color.white;
+        }
+        else
+        {
+            if (gameTime != null) timeLabel.text = "Время: " + gameTime.PlayerTime.ToString("0.00");
+            else if (session != null) timeLabel.text = "Время: " + session.ElapsedTime.ToString("0.00");
+            timeLabel.color = Color.white;
+        }
         if (score != null)
         {
             string direction = session != null ? SupRunState.DirectionCode(session.Direction) + " • " : "";
@@ -297,6 +310,20 @@ public class SupPortraitGameUI : MonoBehaviour
         }
 
         if (!resultShown && EndGame.HasEnded) ShowResult();
+    }
+
+    private static string FormatRemainingTime(float seconds)
+    {
+        float safeSeconds = Mathf.Max(0f, seconds);
+        if (safeSeconds < 10f)
+        {
+            int wholePart = Mathf.FloorToInt(safeSeconds);
+            int tenths = Mathf.FloorToInt((safeSeconds - wholePart) * 10f + 0.0001f);
+            return "00:" + wholePart.ToString("00") + "." + tenths;
+        }
+        int wholeSeconds = Mathf.CeilToInt(safeSeconds);
+        return (wholeSeconds / 60).ToString("00") + ":" +
+            (wholeSeconds % 60).ToString("00");
     }
 
     private void ShowResult()
@@ -366,8 +393,11 @@ public class SupPortraitGameUI : MonoBehaviour
         }
         else if (!success)
         {
-            resultTitle.text = race ? "НЕ ФИНИШИРОВАЛ" : "ЗАПЛЫВ ОКОНЧЕН";
-            if (health != null && health.HP <= 0f) stats += "\nЗдоровье закончилось";
+            bool expired = session != null && session.TimeExpired;
+            resultTitle.text = race ? "НЕ ФИНИШИРОВАЛ" : (expired ? "ВРЕМЯ ВЫШЛО" : "ЗАПЛЫВ ОКОНЧЕН");
+            if (expired)
+                stats += "\nЛимит " + session.TimeLimitSeconds.ToString("0") + " с истёк";
+            else if (health != null && health.HP <= 0f) stats += "\nЗдоровье закончилось";
             stats += "\nЭтап не засчитан — повторите заплыв";
         }
 

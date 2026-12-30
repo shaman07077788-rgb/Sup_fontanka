@@ -14,6 +14,8 @@ public class ObjectGenerator : MonoBehaviour
     };
 
     private const float bottleVisibleSize = 1.4f;
+    private const float barrelVisibleSize = 1.6f;
+    private const float mineVisibleSize = 1.8f;
     private const float GoldenCrateChance = 0.1f;
     private static readonly Color GoldenCrateColor = new Color(1f, 0.72f, 0.08f, 1f);
 
@@ -66,6 +68,7 @@ public class ObjectGenerator : MonoBehaviour
 
             GameObject newObject = Instantiate(selectedObject, position, transform.rotation, transform);
             generatedObjects.Add(newObject);
+            NormalizeObstacleSize(newObject);
             if (!TryMakeGoldenCrate(newObject)) ApplyColorChange(newObject);
         }
     }
@@ -209,16 +212,30 @@ public class ObjectGenerator : MonoBehaviour
 
     private static void NormalizeBottleSize(GameObject obj)
     {
-        Renderer[] renderers = obj.GetComponentsInChildren<Renderer>();
+        NormalizeVisibleSize(obj, bottleVisibleSize, false);
+    }
+
+    private static void NormalizeObstacleSize(GameObject obj)
+    {
+        string objName = obj.name.Replace("(Clone)", "").Trim();
+        float targetSize = 0f;
+        if (objName == "Oil_barrel" || objName == "WoodenBarrel") targetSize = barrelVisibleSize;
+        else if (objName == "SeaMine") targetSize = mineVisibleSize;
+        if (targetSize > 0f) NormalizeVisibleSize(obj, targetSize, true);
+    }
+
+    private static void NormalizeVisibleSize(GameObject obj, float targetSize, bool shrinkOnly)
+    {
+        Renderer[] renderers = obj.GetComponentsInChildren<Renderer>(true);
         if (renderers.Length == 0) return;
 
         Bounds bounds = renderers[0].bounds;
         for (int i = 1; i < renderers.Length; i++) bounds.Encapsulate(renderers[i].bounds);
         Vector3 size = bounds.size;
         float largestDimension = Mathf.Max(size.x, Mathf.Max(size.y, size.z));
-        if (largestDimension <= 0.0001f) return;
+        if (largestDimension <= 0.0001f || (shrinkOnly && largestDimension <= targetSize)) return;
 
-        obj.transform.localScale *= bottleVisibleSize / largestDimension;
+        obj.transform.localScale *= targetSize / largestDimension;
     }
 
     void ApplyWoodColor(GameObject obj)

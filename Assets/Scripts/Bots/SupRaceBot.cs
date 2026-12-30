@@ -145,13 +145,22 @@ public class SupRaceBot : MonoBehaviour
         homeLaneX = Mathf.Clamp(startLaneX, -14f, 14f);
         laneX = homeLaneX;
         baseSpeed = Mathf.Max(0.5f, movementSpeed);
-        waterHeight = transform.position.y;
+        Vector3 configuredPosition = transform.position;
+        Quaternion configuredRotation = transform.rotation;
+        if (body != null)
+        {
+            body.velocity = Vector3.zero;
+            body.angularVelocity = Vector3.zero;
+            body.position = configuredPosition;
+            body.rotation = configuredRotation;
+        }
+        waterHeight = configuredPosition.y;
         tacticalRandom = new System.Random(1907 + botIndex * 113 + (int)difficulty * 1009);
 
         Finished = false;
         Eliminated = false;
         FinishTime = 0f;
-        Progress = SupRaceState.RouteProgress(transform.position.z, startZ, finishZ);
+        Progress = SupRaceState.RouteProgress(configuredPosition.z, startZ, finishZ);
         health = 100f;
         stamina = 100f;
         MoneyCollected = 0;

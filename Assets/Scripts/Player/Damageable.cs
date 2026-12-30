@@ -36,6 +36,7 @@ public class Damageable : MonoBehaviour
     private void TryGetDamage(Collider other)
     {
         if (other == null) return;
+        if (other.GetComponentInParent<SupGoldenCrateReward>() != null) return;
 
         Obstacle obstacle = other.GetComponentInParent<Obstacle>();
         if (obstacle == null || !contactedObstacles.Add(obstacle)) return;

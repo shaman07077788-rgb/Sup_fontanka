@@ -14,6 +14,8 @@ public class ObjectGenerator : MonoBehaviour
     };
 
     private const float bottleVisibleSize = 1.4f;
+    private const float GoldenCrateChance = 0.1f;
+    private static readonly Color GoldenCrateColor = new Color(1f, 0.72f, 0.08f, 1f);
 
     // Список деревянных объектов
     private List<string> woodenObjects = new List<string>
@@ -64,8 +66,36 @@ public class ObjectGenerator : MonoBehaviour
 
             GameObject newObject = Instantiate(selectedObject, position, transform.rotation, transform);
             generatedObjects.Add(newObject);
-            ApplyColorChange(newObject);
+            if (!TryMakeGoldenCrate(newObject)) ApplyColorChange(newObject);
         }
+    }
+
+    private bool TryMakeGoldenCrate(GameObject obj)
+    {
+        string objName = obj.name.Replace("(Clone)", "").Trim();
+        if (!woodenObjects.Contains(objName) || Random.value >= GoldenCrateChance) return false;
+
+        Obstacle obstacle = obj.GetComponent<Obstacle>();
+        if (obstacle != null)
+        {
+            obstacle.enabled = false;
+            Destroy(obstacle);
+        }
+
+        obj.AddComponent<SupGoldenCrateReward>();
+        obj.name = objName + " Golden";
+
+        Renderer[] renderers = obj.GetComponentsInChildren<Renderer>(true);
+        foreach (Renderer rend in renderers)
+        {
+            Material[] materials = rend.materials;
+            for (int i = 0; i < materials.Length; i++)
+            {
+                if (materials[i] != null) materials[i].color = GoldenCrateColor;
+            }
+            rend.materials = materials;
+        }
+        return true;
     }
 
     private bool IsDangerousObject(string objectName)
